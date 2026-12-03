@@ -1,6 +1,9 @@
 import { buildSurveyKakaoMessage } from '@/lib/parentSurveyMessage';
 import { useEffect, useRef, useState } from 'react';
 import { supabase } from '@/integrations/supabase/client';
+import { firstLessonPaymentDay, isReenrollment, reenrollReason } from '@/components/student/paymentDay';
+import { dueDate } from '@/lib/tuitionLedger';
+import { getTodayKST } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -86,6 +89,8 @@ export default function Students() {
   const [searchQuery, setSearchQuery] = useState('');
   const [isAddDialogOpen, setIsAddDialogOpen] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  // 재등원 처리 시 새 결제일 (재등원일 기준)
+  const [reenroll, setReenroll] = useState({ date: '', day: '' });
   const [editingStudent, setEditingStudent] = useState<Student | null>(null);
   const [detailStudent, setDetailStudent] = useState<Student | null>(null);
   // Filters
@@ -310,6 +315,13 @@ export default function Students() {
       return;
     }
 
+    const reenrolling = !!editingStudent && isReenrollment(editingStudent.enrollment_status, formData.enrollment_status);
+    const reenrollDay = parseInt(reenroll.day);
+    if (reenrolling && (!reenroll.date || !(reenrollDay >= 1 && reenrollDay <= 31))) {
+      toast({ title: '재등원일과 새 결제일(1~31일)을 입력해 주세요', variant: 'destructive' });
+      return;
+    }
+
     setIsSubmitting(true);
 
     try {
@@ -365,12 +377,31 @@ export default function Students() {
       }
 
       if (editingStudent) {
+        if (reenrolling) payload.payment_due_day = reenrollDay;
         const { error } = await supabase
           .from('students')
           .update(payload)
           .eq('id', editingStudent.id);
 
         if (error) throw error;
+
+        if (reenrolling && editingStudent.payment_due_day !== reenrollDay) {
+          const { data: auth } = await supabase.auth.getUser();
+          const { error: logErr } = await supabase.from('student_payment_day_changes').insert({
+            student_id: editingStudent.id,
+            old_day: editingStudent.payment_due_day,
+            new_day: reenrollDay,
+            reason: reenrollReason(reenroll.date),
+            changed_by: auth.user?.id,
+          });
+          if (logErr) throw logErr;
+          // 재등원한 달 이후의 아직 안 낸 청구만 납부기한을 맞춘다
+          const { data: pending } = await supabase.from('billing_schedules').select('id,billing_month')
+            .eq('student_id', editingStudent.id).eq('status', 'pending').gte('billing_month', reenroll.date.slice(0, 7));
+          for (const b of pending || []) {
+            await supabase.from('billing_schedules').update({ due_date: dueDate(b.billing_month, reenrollDay) }).eq('id', b.id).eq('status', 'pending');
+          }
+        }
 
         toast({
           title: 'Success',
@@ -428,6 +459,7 @@ export default function Students() {
 
   const handleEdit = (student: Student) => {
     setEditingStudent(student);
+    setReenroll({ date: '', day: '' });
     setFormData({
       name: student.name,
       email: student.email || '',
@@ -675,7 +707,13 @@ export default function Students() {
                     <Label htmlFor="enrollment_status">재원상태 *</Label>
                     <Select
                       value={formData.enrollment_status}
-                      onValueChange={(value) => setFormData({ ...formData, enrollment_status: value })}
+                      onValueChange={(value) => {
+                        setFormData({ ...formData, enrollment_status: value });
+                        if (editingStudent && isReenrollment(editingStudent.enrollment_status, value) && !reenroll.date) {
+                          const today = getTodayKST();
+                          setReenroll({ date: today, day: String(firstLessonPaymentDay(today) ?? '') });
+                        }
+                      }}
                     >
                       <SelectTrigger>
                         <SelectValue placeholder="선택" />
@@ -688,6 +726,29 @@ export default function Students() {
                       </SelectContent>
                     </Select>
                   </div>
+                  {editingStudent && isReenrollment(editingStudent.enrollment_status, formData.enrollment_status) && (
+                    <div className="col-span-full rounded-lg border border-primary/30 bg-primary/5 p-3 space-y-2">
+                      <p className="text-xs font-medium">재등원 결제일</p>
+                      <div className="flex flex-wrap items-end gap-3">
+                        <div className="space-y-1">
+                          <Label htmlFor="reenroll_date" className="text-xs">재등원일 *</Label>
+                          <Input id="reenroll_date" type="date" value={reenroll.date} className="h-9 w-40"
+                            onChange={(e) => setReenroll({ date: e.target.value, day: String(firstLessonPaymentDay(e.target.value) ?? '') })} />
+                        </div>
+                        <div className="space-y-1">
+                          <Label htmlFor="reenroll_day" className="text-xs">새 결제일 (매월) *</Label>
+                          <div className="flex items-center gap-1">
+                            <Input id="reenroll_day" type="number" min={1} max={31} value={reenroll.day} className="h-9 w-20"
+                              onChange={(e) => setReenroll({ ...reenroll, day: e.target.value })} />
+                            <span className="text-sm">일</span>
+                          </div>
+                        </div>
+                      </div>
+                      <p className="text-[11px] text-muted-foreground">
+                        기존 결제일 {editingStudent.payment_due_day ? `매월 ${editingStudent.payment_due_day}일` : '미설정'} → 저장하면 새 결제일로 바뀌고 변경 이력에 남아요.
+                      </p>
+                    </div>
+                  )}
                   <div className="space-y-2">
                     <Label htmlFor="school">학교</Label>
                     <Input
