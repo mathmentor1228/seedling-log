@@ -1,7 +1,7 @@
 // EXAM-RETRO-COUNSEL-V1 (요청 #42): 학생 앱의 상담 신청 · 성적 올리기 액션.
 // 호출 전에 student-data 가 학생 세션을 확인한다. 여기서는 항상 그 학생 자신의 기록만 읽고 쓴다.
 import {
-  COUNSEL_TOPICS, canStudentChangeBooking, cleanGradeRows, cycleKeyOf, defaultGradeSystem, isCounselSubject, isSlotBookable, todayKst,
+  COUNSEL_TOPICS, canStudentChangeBooking, cleanGradeRows, cycleKeyOf, defaultGradeSystem, isCounselSubject, isReviewable, isSlotBookable, todayKst,
   type GradeSystem,
 } from '../_shared/examRetro.ts';
 
@@ -26,7 +26,10 @@ async function cycleReviews(db: Db, studentId: string, cycle: { year: number; pe
   // 돌아보기 목록과 같은 기준: 점수가 있거나 학생이 시험지를 올린 시험만 돌아볼 수 있다
   const { data: papers } = inCycle.length ? await db.from('student_exam_result_pdfs').select('result_id').in('result_id', inCycle.map(r => r.id)).eq('source', 'student') : { data: [] };
   const own = new Set(((papers || []) as Array<{ result_id: string }>).map(p => p.result_id));
-  const rows = inCycle.filter(r => r.actual_score != null || r.source === 'student_upload' || own.has(r.id));
+  // EXAM-RETRO-NO-PAPER-V1: 시험지 없이 방법(틀린 문제 사진·총평)을 골라 시작한 시험도 돌아볼 수 있다
+  const { data: started } = inCycle.length ? await db.from('exam_student_analyses').select('result_id, student_review_method').in('result_id', inCycle.map(r => r.id)).not('student_review_method', 'is', null) : { data: [] };
+  const methodBy = new Map(((started || []) as Array<{ result_id: string; student_review_method: string }>).map(a => [a.result_id, a.student_review_method]));
+  const rows = inCycle.filter(r => isReviewable({ actual_score: r.actual_score, source: r.source, hasOwnPaper: own.has(r.id), method: methodBy.get(r.id) }));
   const needsPaper = inCycle.length > 0 && rows.length === 0;
   if (!rows.length) return { rows, submitted: false, pending: 0, redo: false, needsPaper };
   const { data: ans } = await db.from('exam_student_analyses').select('result_id, student_submitted_at, retro_redo_requested_at, status, student_retro').in('result_id', rows.map(r => r.id));

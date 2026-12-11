@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { requiredAverage, buildSlotTimes, canStudentChangeBooking, cycleKeyOf, defaultGradeSystem, directionError, homeCardStatus, isCounselSubject, isMeaningfulText, normalizeGrade, summarizeGrades, validateClassFeedback, validateRetro } from './examRetro';
+import { cleanSelfScore, isReviewable, summaryError, wrongPhotosError, requiredAverage, buildSlotTimes, canStudentChangeBooking, cycleKeyOf, defaultGradeSystem, directionError, homeCardStatus, isCounselSubject, isMeaningfulText, normalizeGrade, summarizeGrades, validateClassFeedback, validateRetro } from './examRetro';
 
 const worry = '함수 단원에서 그래프를 그리는 문제가 나오면 어디서부터 시작해야 할지 몰라서 시간이 모자라요';
 describe('시험 회고 제출 규칙', () => {
@@ -80,5 +80,34 @@ describe('성적 올리기', () => {
     expect(s.humanities).toBe(3);
     expect(s.strong).toContain('과학');
     expect(s.weak).toContain('수학');
+  });
+});
+
+describe('시험지 없이 돌아보기 (요청 #43)', () => {
+  const summary = '함수 단원 그래프 문제에서 조건을 잘못 읽어서 두 문제를 틀렸고, 마지막 서술형은 시간이 모자라서 식만 세우고 끝까지 풀지 못했어요';
+  it('점수도 시험지도 없어도 방법을 골라 시작하면 돌아보기가 열린다', () => {
+    expect(isReviewable({ actual_score: null, source: 'sheet', hasOwnPaper: false, method: null })).toBe(false);
+    expect(isReviewable({ actual_score: null, source: 'sheet', hasOwnPaper: false, method: 'summary' })).toBe(true);
+    expect(isReviewable({ actual_score: null, source: 'sheet', hasOwnPaper: false, method: 'wrong_photos' })).toBe(true);
+    expect(isReviewable({ actual_score: null, source: 'sheet', hasOwnPaper: true, method: null })).toBe(true);
+  });
+  it('총평은 50자 이상 500자 이하이고 반복한 글은 받지 않는다', () => {
+    expect(summaryError(summary)).toBeNull();
+    expect(summaryError(summary.slice(0, 49))).toContain('조금 더 구체적으로 적어 주세요');
+    expect(summaryError('잘 모르겠어요 '.repeat(10))).toContain('조금 더 구체적으로 적어 주세요');
+    expect(summaryError(summary.repeat(8))).toContain('500자 이하');
+  });
+  it('틀린 문제 사진은 한 장 이상, 사진마다 이유가 있어야 한다', () => {
+    expect(wrongPhotosError([], false)).toContain('한 장 이상');
+    expect(wrongPhotosError([], true)).toBeNull();
+    expect(wrongPhotosError([{ reason: 'calc' }, { reason: null }], false)).toContain('1장의 틀린 이유');
+    expect(wrongPhotosError([{ reason: 'calc' }], false)).toBeNull();
+    expect(wrongPhotosError(Array.from({ length: 21 }, () => ({ reason: 'calc' })), false)).toContain('20장까지');
+  });
+  it('학생이 넣는 점수는 0~100만 받는다', () => {
+    expect(cleanSelfScore('86.5')).toBe(86.5);
+    expect(cleanSelfScore('')).toBeNull();
+    expect(cleanSelfScore(101)).toBeNull();
+    expect(cleanSelfScore(-1)).toBeNull();
   });
 });

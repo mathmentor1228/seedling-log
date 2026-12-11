@@ -7,7 +7,7 @@ import { corsHeaders } from 'npm:@supabase/supabase-js@2/cors';
 import { z } from 'npm:zod@3.25.76';
 import { GatewayError, streamResponse } from 'npm:@lovable.dev/ai-gateway@0.2.1';
 import type {} from '../_shared/ai-gateway/models.d.ts';
-import { GRADE_SYSTEM_LABEL, isCounselSubject, requiredAverage, summarizeGrades, type GradeRow, type GradeSystem } from '../_shared/examRetro.ts';
+import { GRADE_SYSTEM_LABEL, REVIEW_METHOD_LABEL, reviewMethodOf, isCounselSubject, requiredAverage, summarizeGrades, type GradeRow, type GradeSystem } from '../_shared/examRetro.ts';
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
 const Body = z.object({ student_id: z.string().uuid() });
@@ -57,8 +57,8 @@ Deno.serve(async (req) => {
   const sum = summarizeGrades(system, rows);
 
   const mathIds = ((results || []) as Array<{ id: string; subject: string }>).filter(r => isCounselSubject(r.subject)).map(r => r.id);
-  const { data: ans } = mathIds.length ? await admin.from('exam_student_analyses').select('result_id, student_retro, student_reflection, student_submitted_at').in('result_id', mathIds) : { data: [] };
-  const latest = ((ans || []) as Array<{ student_retro: { worry?: string } | null; student_reflection: string | null; student_submitted_at: string | null }>)
+  const { data: ans } = mathIds.length ? await admin.from('exam_student_analyses').select('result_id, student_retro, student_reflection, student_submitted_at, student_review_method, student_summary').in('result_id', mathIds) : { data: [] };
+  const latest = ((ans || []) as Array<{ student_retro: { worry?: string } | null; student_reflection: string | null; student_submitted_at: string | null; student_review_method: string | null; student_summary: string | null }>)
     .filter(a => a.student_submitted_at).sort((a, b) => String(b.student_submitted_at).localeCompare(String(a.student_submitted_at)))[0];
 
   const { data: refs } = system === 'achv' ? { data: [] } : await admin.from('admission_reference').select('year, university, major_track, admission_type, cut_low, cut_high, source_note').eq('grade_system', system).order('cut_high').limit(200);
@@ -92,6 +92,7 @@ ${needLines}
 [아이가 적은 것]
 - 지금 가장 큰 고민: ${latest?.student_retro?.worry || '없음'}
 - 앞으로의 방향: ${latest?.student_reflection || '없음'}
+- 수학 시험 돌아보기 방법: ${REVIEW_METHOD_LABEL[reviewMethodOf(latest?.student_review_method)]}${latest?.student_review_method === 'summary' ? ' (시험지와 문항 정보 없음. 문항별 분석을 쓰지 않는다)' : ''}${latest?.student_summary ? `\n- 아이가 적은 이번 시험 총평: ${latest.student_summary}` : ''}
 
 [입결 기준표]
 ${refLines.length ? refLines.join('\n') : '없음'}`;

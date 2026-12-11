@@ -59,6 +59,9 @@ export type StudentAnalysis = {
   student_reflection?: string | null; student_submitted_at?: string | null; counseled_at?: string | null;
   feedback_method?: 'items' | 'comment' | null;
   feedback_items?: import('@/lib/examFeedback').FeedbackItem[] | null;
+  /** EXAM-RETRO-NO-PAPER-V1: 학생이 고른 돌아보기 방법과 총평·직접 넣은 점수 */
+  student_review_method?: string | null; student_summary?: string | null; student_summary_reasons?: string[] | null;
+  student_reported_wrong_count?: number | null; student_self_score?: number | null;
 };
 export type WrongReasonTag = { subject: string; code: string; label: string; sort_order: number };
 /** 단계는 저장 열이 아니라 시각으로 판정: 학생 제출 → 면담 완료 → 공개. (teacher_confirmed는 옛 행 호환 — 면담 완료로 취급) */

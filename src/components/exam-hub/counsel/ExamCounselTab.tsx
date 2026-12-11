@@ -15,6 +15,7 @@ import { toast } from 'sonner';
 import { cn } from '@/lib/utils';
 import { buildSlotTimes, cycleKeyOf, isCounselSubject } from '@/lib/examRetro';
 import { CounselPrepSheet } from './CounselPrepSheet';
+import { ReviewMethodChip } from './ReviewMethodView';
 import { ClassFeedbackSummary } from './ClassFeedbackSummary';
 import { AdmissionReferencePanel } from './AdmissionReferencePanel';
 
@@ -29,7 +30,7 @@ const selectCls = 'h-8 rounded-md border bg-background px-2 text-xs';
 type Slot = { id: string; slot_date: string; start_time: string; end_time: string; is_open: boolean; teacher_id: string };
 type Booking = { id: string; slot_id: string; student_id: string; subject: string | null; topics: string[]; topic_note: string | null };
 type Student = { id: string; name: string; school: string | null; grade: string | null };
-type Prep = { submitted: boolean; redo: boolean };
+type Prep = { submitted: boolean; redo: boolean; method: string | null };
 
 function defaultCycle() {
   const now = new Date(); const m = now.getMonth() + 1; const y = m <= 1 ? now.getFullYear() - 1 : now.getFullYear();
@@ -81,12 +82,12 @@ function AdminCounsel({ year, period, userId, openStudent, onOpenStudent }: { ye
       for (const c of (coursesR.data || []) as Array<{ is_active: boolean | null; students: Student }>) if (c.is_active !== false) students.set(c.students.id, c.students);
       const mathResults = ((resultsR.data || []) as Array<{ id: string; student_id: string; subject: string; exam_year: number; exam_period: string; exam_type: string }>).filter(r => isCounselSubject(r.subject) && cycleKeyOf(r)?.period === period);
       const ids = mathResults.map(r => r.id);
-      const anR = ids.length ? await db.from('exam_student_analyses').select('result_id, student_submitted_at, student_retro, retro_redo_requested_at').in('result_id', ids) : { data: [] };
-      const anBy = new Map<string, { student_submitted_at: string | null; student_retro: unknown; retro_redo_requested_at: string | null }>(((anR.data || []) as Array<{ result_id: string; student_submitted_at: string | null; student_retro: unknown; retro_redo_requested_at: string | null }>).map(a => [a.result_id, a]));
+      const anR = ids.length ? await db.from('exam_student_analyses').select('result_id, student_submitted_at, student_retro, retro_redo_requested_at, student_review_method').in('result_id', ids) : { data: [] };
+      const anBy = new Map<string, { student_submitted_at: string | null; student_retro: unknown; retro_redo_requested_at: string | null; student_review_method: string | null }>(((anR.data || []) as Array<{ result_id: string; student_submitted_at: string | null; student_retro: unknown; retro_redo_requested_at: string | null; student_review_method: string | null }>).map(a => [a.result_id, a]));
       const prep = new Map<string, Prep>();
       for (const r of mathResults) {
-        const a = anBy.get(r.id); const cur = prep.get(r.student_id) || { submitted: false, redo: false };
-        prep.set(r.student_id, { submitted: cur.submitted || (!!a?.student_submitted_at && !!a?.student_retro), redo: cur.redo || (!!a?.retro_redo_requested_at && !a?.student_submitted_at) });
+        const a = anBy.get(r.id); const cur: Prep = prep.get(r.student_id) || { submitted: false, redo: false, method: null };
+        prep.set(r.student_id, { submitted: cur.submitted || (!!a?.student_submitted_at && !!a?.student_retro), redo: cur.redo || (!!a?.retro_redo_requested_at && !a?.student_submitted_at), method: a?.student_review_method || cur.method || (a?.student_submitted_at ? 'paper' : null) });
       }
       const bookings = (bookR.data || []) as Booking[];
       const extraIds = [...new Set([...bookings.map(b => b.student_id), ...((noTimeR.data || []) as Array<{ student_id: string }>).map(n => n.student_id)])].filter(id => !students.has(id));
@@ -179,7 +180,7 @@ function AdminCounsel({ year, period, userId, openStudent, onOpenStudent }: { ye
               <p className="mb-1.5 text-sm font-semibold">{dayLabel(date)} <span className="text-xs font-normal text-muted-foreground">{d.slots.filter(s => s.slot_date === date && bySlot.has(s.id)).length}/{d.slots.filter(s => s.slot_date === date).length}</span></p>
               <div className="overflow-x-auto rounded-lg border">
                 <table className="w-full text-xs">
-                  <thead className="bg-muted/50 text-left text-muted-foreground"><tr><th className="px-2 py-1.5 w-24">시각</th><th className="px-2 py-1.5 w-32">학생</th><th className="px-2 py-1.5 w-16">과목</th><th className="px-2 py-1.5">이야기하고 싶은 것</th><th className="px-2 py-1.5 w-28">사전 응답</th><th className="px-2 py-1.5 w-64">관리</th></tr></thead>
+                  <thead className="bg-muted/50 text-left text-muted-foreground"><tr><th className="px-2 py-1.5 w-24">시각</th><th className="px-2 py-1.5 w-32">학생</th><th className="px-2 py-1.5 w-16">과목</th><th className="px-2 py-1.5">이야기하고 싶은 것</th><th className="px-2 py-1.5 w-40">사전 응답 · 방법</th><th className="px-2 py-1.5 w-64">관리</th></tr></thead>
                   <tbody>
                     {d.slots.filter(s => s.slot_date === date).map(s => { const b = bySlot.get(s.id); const t = `${s.start_time.slice(0, 5)}~${s.end_time.slice(0, 5)}`; return (
                       <tr key={s.id} className={cn('border-t', !s.is_open && !b && 'opacity-50')}>
@@ -188,7 +189,7 @@ function AdminCounsel({ year, period, userId, openStudent, onOpenStudent }: { ye
                           <td className="px-2 py-1.5"><button type="button" className="inline-flex items-center gap-1 font-medium text-primary underline-offset-2 hover:underline" onClick={() => onOpenStudent(b.student_id)}><UserRound className="h-3.5 w-3.5" />{name(b.student_id)}</button></td>
                           <td className="px-2 py-1.5">{b.subject || '수학'}</td>
                           <td className="px-2 py-1.5">{b.topics.join(', ')}{b.topic_note && <span className="text-muted-foreground"> · {b.topic_note}</span>}</td>
-                          <td className="px-2 py-1.5"><span className="inline-flex flex-wrap gap-1">{prepBadge(b.student_id)}{d.withGrades.has(b.student_id) && <Badge variant="outline" className="border-sky-500 text-sky-600">성적 올림</Badge>}</span></td>
+                          <td className="px-2 py-1.5"><span className="inline-flex flex-wrap gap-1">{prepBadge(b.student_id)}<ReviewMethodChip method={d.prep.get(b.student_id)?.method} />{d.withGrades.has(b.student_id) && <Badge variant="outline" className="border-sky-500 text-sky-600">성적 올림</Badge>}</span></td>
                           <td className="px-2 py-1.5"><span className="flex flex-wrap items-center gap-1.5">
                             <select aria-label={`${name(b.student_id)} 다른 칸으로 옮기기`} value="" disabled={act.isPending} onChange={e => e.target.value && act.mutate({ kind: 'assign', slotId: e.target.value, studentId: b.student_id, fromBookingId: b.id })} className={selectCls}>
                               <option value="">옮기기</option>{freeSlots.map(f => <option key={f.id} value={f.id}>{dayLabel(f.slot_date)} {f.start_time.slice(0, 5)}</option>)}</select>

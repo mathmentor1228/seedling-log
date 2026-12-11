@@ -14,6 +14,7 @@ import { Loader2, Sparkles, Send, Save, Undo2, AlertTriangle, User, Pencil } fro
 import { toast } from 'sonner';
 import { cn } from '@/lib/utils';
 import { getCachedSignedUrl } from '@/lib/signedUrlCache';
+import { ReviewMethodView } from './counsel/ReviewMethodView';
 import { ANALYSIS_STAGE_META, analysisStage, type ResultPdf, type StudentAnalysis, type StudentSubjectRow, type WrongReasonTag } from './examHubUtils';
 
 const db = supabase as any;
@@ -159,6 +160,8 @@ export function StudentAnalysisPanel({ row, examLabel, analysis, tags, defaultTo
                     <label className="flex items-center gap-2"><RadioGroupItem value="items" />문항별 오답·이유</label>
                     <label className="flex items-center gap-2"><RadioGroupItem value="comment" />전체 개별 코멘트</label>
                   </RadioGroup>
+                  {/* EXAM-RETRO-NO-PAPER-V1: 아이가 고른 돌아보기 방법, 틀린 문제 사진·총평 (제출 방식과 관계없이 항상 읽을 수 있다) */}
+                  <ReviewMethodView resultId={r.result.id} analysis={analysis} tagLabel={tagLabel} hasActualScore={r.result.actual_score != null} />
                   {method === 'items' && <>
                   {/* ① 학생이 돌아본 것 */}
                   <section className="space-y-2">

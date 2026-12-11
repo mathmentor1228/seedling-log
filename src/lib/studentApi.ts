@@ -1,6 +1,6 @@
 // STUDENT-APP-V1: API helper for student app (uses edge function to bypass RLS)
 import { supabase } from '@/integrations/supabase/client';
-import type { ClassFeedback, GradeRow, GradeSystem, Retro } from '@/lib/examRetro';
+import type { ClassFeedback, GradeRow, GradeSystem, Retro, ReviewMethod } from '@/lib/examRetro';
 
 export type CounselSlot = { id: string; date: string; start: string; end: string; state: 'open' | 'full' | 'mine' };
 export type CounselState = {
@@ -161,13 +161,25 @@ export const studentApi = {
       total_items: number | null; student_reflection: string | null; student_submitted_at: string | null; counseled_at: string | null;
       published_at: string | null; final_text: string | null; academy_action_text: string | null; locked: boolean;
       counsel_subject?: boolean; retro?: Partial<Retro> | null; class_feedback?: Partial<ClassFeedback> | null; redo_requested?: boolean;
+      /** EXAM-RETRO-NO-PAPER-V1: 돌아보기 방법과 그 방법으로 적은 것 */
+      review_method?: ReviewMethod; summary?: string | null; summary_reasons?: string[]; reported_wrong_count?: number | null; self_score?: number | null;
+      wrong_photos?: Array<{ id: string; url: string | null; item_number: number | null; reason: string | null; memo: string | null }>;
     }>;
     counsel?: CounselState;
     tags: Array<{ subject: string; code: string; label: string; sort_order: number }>;
   }>('exam_self_reviews'),
 
-  submitExamSelfReview: (params: { result_id: string; items: Array<{ item_number: number; reason: string | null; memo?: string | null }>; reflection: string; total_items?: number | null; retro?: Partial<Retro>; class_feedback?: Partial<ClassFeedback> }) =>
+  submitExamSelfReview: (params: { result_id: string; items: Array<{ item_number: number; reason: string | null; memo?: string | null }>; reflection: string; total_items?: number | null; retro?: Partial<Retro>; class_feedback?: Partial<ClassFeedback>;
+    method?: ReviewMethod; photos?: Array<{ id: string; item_number: number | null; reason: string | null; memo: string | null }>; no_wrong?: boolean;
+    summary?: string; summary_reasons?: string[]; reported_wrong_count?: number | null; self_score?: number | null }) =>
     studentApiCall<{ success: boolean; wrong_count: number }>('submit_exam_self_review', params),
+
+  /** EXAM-RETRO-NO-PAPER-V1 (요청 #43): 방법을 골라 돌아보기를 시작하거나(과목·시험), 열려 있는 돌아보기의 방법을 바꾼다(result_id) */
+  startExamReview: (params: { method: ReviewMethod } & ({ result_id: string } | { subject: string; exam_year: number; semester: '1' | '2'; exam_kind: 'a' | 'b' })) =>
+    studentApiCall<{ success: boolean; result_id: string; method: ReviewMethod; existing?: boolean }>('start_exam_review', params),
+  uploadWrongItemPhoto: (params: { result_id: string; content: string; content_type: string; ext?: string }) =>
+    studentApiCall<{ success: boolean; id: string }>('upload_wrong_item_photo', params),
+  deleteWrongItemPhoto: (photoId: string) => studentApiCall<{ success: boolean }>('delete_wrong_item_photo', { photo_id: photoId }),
 
   // EXAM-RETRO-COUNSEL-V1 (요청 #42): 1:1 상담 신청 · 성적 올리기
   getExamCounselSlots: () => studentApiCall<CounselState & { slots: CounselSlot[] }>('exam_counsel_slots'),

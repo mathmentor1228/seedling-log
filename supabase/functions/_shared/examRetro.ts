@@ -193,3 +193,41 @@ export function homeCardStatus(input: { pendingCounselReviews: number; redoReque
   if (input.submittedAny && input.slotsOpen && !input.hasBooking && !input.noTime) return '상담 신청 전';
   return null;
 }
+
+// ── EXAM-RETRO-NO-PAPER-V1 (요청 #43): 시험지가 없어도 돌아보기를 쓴다 ─────────────────
+/** 돌아보기를 여는 방법: 시험지 전체 · 틀린 문제만 찍기 · 사진 없이 총평만 */
+export const REVIEW_METHODS = ['paper', 'wrong_photos', 'summary'] as const;
+export type ReviewMethod = typeof REVIEW_METHODS[number];
+export const REVIEW_METHOD_LABEL: Record<ReviewMethod, string> = { paper: '시험지', wrong_photos: '틀린 문제 사진', summary: '총평만' };
+export const SUMMARY_MIN = 50, SUMMARY_MAX = 500, WRONG_PHOTO_MAX = 20;
+export const NO_PAPER_CONFIRM = '시험지가 정말 없나요? 친구 시험지를 빌려 찍거나 학교에서 다시 받을 수 있으면 시험지를 올리는 쪽이 훨씬 좋아요.';
+export const reviewMethodOf = (v: unknown): ReviewMethod => (REVIEW_METHODS.includes(v as ReviewMethod) ? (v as ReviewMethod) : 'paper');
+
+/** 돌아보기 목록과 상담 자격이 같이 쓰는 기준: 점수가 있거나, 학생이 만든 행이거나, 학생이 시험지를 올렸거나, 돌아보기 방법을 골라 시작한 시험 */
+export function isReviewable(r: { actual_score: number | null; source: string | null; hasOwnPaper: boolean; method: string | null | undefined }): boolean {
+  return r.actual_score != null || r.source === 'student_upload' || r.hasOwnPaper || !!r.method;
+}
+/** 방법 3: 총평은 50자 이상 500자 이하, 고민·방향과 같은 걸러 내기를 쓴다 */
+export function summaryError(text: unknown): string | null {
+  if (typeof text === 'string' && text.trim().length > SUMMARY_MAX) return `이번 시험 총평: ${SUMMARY_MAX}자 이하로 적어 주세요`;
+  return isMeaningfulText(text, SUMMARY_MIN) ? null : `이번 시험 총평: ${VAGUE_MESSAGE} (${SUMMARY_MIN}자 이상)`;
+}
+/** 방법 2: 사진을 한 장 이상 올리고(최대 20장) 사진마다 이유를 하나 고른다. 틀린 문제가 없으면 "틀린 문제 없음". */
+export function wrongPhotosError(photos: Array<{ reason: string | null | undefined }>, noWrong: boolean): string | null {
+  if (photos.length > WRONG_PHOTO_MAX) return `틀린 문제 사진은 ${WRONG_PHOTO_MAX}장까지예요`;
+  if (photos.length === 0) return noWrong ? null : '2단계: 틀린 문제 사진을 한 장 이상 올리거나 "틀린 문제 없음"을 눌러 주세요';
+  const missing = photos.filter(p => !p.reason).length;
+  return missing ? `2단계: 사진 ${missing}장의 틀린 이유를 골라 주세요` : null;
+}
+/** 학생이 직접 넣는 점수(선택): 0~100, 소수 한 자리까지 */
+export function cleanSelfScore(raw: unknown): number | null {
+  if (raw === null || raw === undefined || raw === '') return null;
+  const n = Number(raw);
+  return Number.isFinite(n) && n >= 0 && n <= 100 ? Math.round(n * 10) / 10 : null;
+}
+/** 대략 틀린 문항 수(선택): 0~60 */
+export function cleanWrongCount(raw: unknown): number | null {
+  if (raw === null || raw === undefined || raw === '') return null;
+  const n = Number(raw);
+  return Number.isInteger(n) && n >= 0 && n <= 60 ? n : null;
+}

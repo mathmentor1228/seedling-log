@@ -172,7 +172,7 @@ export default function StudentDashboard() {
         setHideExamSchedule(!!data.hide_exam_schedule);
         setExamSelfReviewPending(Number(data.exam_self_review_pending) || 0);
         const ec = data.exam_counsel;
-        setExamCounselHint(ec?.cycle && ec.needs_paper && ec.slots_open ? '수학 시험지를 올리면 돌아보기와 상담 신청을 할 수 있어요' : ec?.cycle && ec.eligible ? homeCardStatus({ pendingCounselReviews: ec.pending, redoRequested: ec.redo, submittedAny: ec.submitted, hasBooking: !!ec.booking, noTime: !!ec.no_time, slotsOpen: ec.slots_open }) : null);
+        setExamCounselHint(ec?.cycle && ec.needs_paper && ec.slots_open ? '수학 돌아보기를 시작해요. 시험지 올리기(추천) · 시험지가 없으면 틀린 문제만 찍기 · 총평 적기' : ec?.cycle && ec.eligible ? homeCardStatus({ pendingCounselReviews: ec.pending, redoRequested: ec.redo, submittedAny: ec.submitted, hasBooking: !!ec.booking, noTime: !!ec.no_time, slotsOpen: ec.slots_open }) : null);
         // Filter out expired, closed, deadline-passed, and '없음' homework
         const filteredHomework = (data.pending_homework || []).filter((hw: any) =>
           hw.check_status === 'unchecked' &&

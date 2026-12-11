@@ -1,7 +1,8 @@
 // STUDENT-APP-V1: Secure data fetching for student app (bypasses RLS via service role)
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { counselState, handleExamCounsel } from './examCounsel.ts';
-import { baseSubject, cycleKeyOf, directionError, isCounselSubject, validateClassFeedback, validateRetro } from '../_shared/examRetro.ts';
+import { baseSubject, cleanSelfScore, cleanWrongCount, cycleKeyOf, directionError, isCounselSubject, isReviewable, reviewMethodOf, summaryError, validateClassFeedback, validateRetro, wrongPhotosError } from '../_shared/examRetro.ts';
+import { findOrCreateResult, handleExamNoPaper, switchToPaperOnUpload, wrongPhotosFor } from './examNoPaper.ts';
 
 declare const EdgeRuntime: { waitUntil: (promise: Promise<unknown>) => void };
 
@@ -1192,14 +1193,17 @@ Deno.serve(async (req) => {
         const allRows = (results || []) as any[];
         const { data: ownPapers } = allRows.length ? await supabase.from('student_exam_result_pdfs').select('result_id').in('result_id', allRows.map(r => r.id)).eq('source', 'student') : { data: [] as any[] };
         const withOwnPaper = new Set(((ownPapers || []) as any[]).map(p => p.result_id));
-        const rows = allRows.filter(r => r.actual_score != null || r.source === 'student_upload' || withOwnPaper.has(r.id)).slice(0, 24);
+        // EXAM-RETRO-NO-PAPER-V1: 시험지가 없어도 방법(틀린 문제 사진·총평)을 골라 시작한 시험은 목록에 보인다
+        const { data: started } = allRows.length ? await supabase.from('exam_student_analyses').select('result_id, student_review_method').in('result_id', allRows.map(r => r.id)).not('student_review_method', 'is', null) : { data: [] as any[] };
+        const methodBy = new Map<string, string>(((started || []) as any[]).map(a => [a.result_id, a.student_review_method]));
+        const rows = allRows.filter(r => isReviewable({ actual_score: r.actual_score, source: r.source, hasOwnPaper: withOwnPaper.has(r.id), method: methodBy.get(r.id) })).slice(0, 24);
         const ids = rows.map(r => r.id);
         let pdfs: any[] = [], items: any[] = [], analyses: any[] = [], tags: any[] = [];
         if (ids.length) {
           const [p, it, an, tg] = await Promise.all([
             supabase.from('student_exam_result_pdfs').select('id, result_id, storage_path, display_title, source').in('result_id', ids).then((r: any) => r, () => ({ data: [] })),
             supabase.from('exam_result_items').select('result_id, item_number, reason_tags, memo, source').in('result_id', ids).then((r: any) => r, () => ({ data: [] })),
-            supabase.from('exam_student_analyses').select('result_id, status, total_items, wrong_count, student_reflection, student_submitted_at, counseled_at, published_at, final_text, academy_action_text, student_retro, retro_redo_requested_at').in('result_id', ids).then((r: any) => r, () => ({ data: [] })),
+            supabase.from('exam_student_analyses').select('result_id, status, total_items, wrong_count, student_reflection, student_submitted_at, counseled_at, published_at, final_text, academy_action_text, student_retro, retro_redo_requested_at, student_review_method, student_summary, student_summary_reasons, student_reported_wrong_count, student_self_score').in('result_id', ids).then((r: any) => r, () => ({ data: [] })),
             supabase.from('exam_wrong_reason_tags').select('subject, code, label, sort_order').eq('is_active', true).order('sort_order').then((r: any) => r, () => ({ data: [] })),
           ]);
           pdfs = p.data || []; items = it.data || []; analyses = an.data || []; tags = tg.data || [];
@@ -1216,6 +1220,7 @@ Deno.serve(async (req) => {
         const { data: cfRows } = ids.length ? await supabase.from('exam_class_feedback').select('result_id, answers').in('result_id', ids) : { data: [] as any[] };
         const cfByResult = new Map<string, any>(((cfRows || []) as any[]).map((c: any) => [c.result_id, c.answers]));
         const counsel = await counselState(supabase, student_id);
+        const wrongPhotos = await wrongPhotosFor(supabase, ids).catch(() => []);
         result = {
           counsel,
           reviews: rows.map(r => {
@@ -1229,6 +1234,13 @@ Deno.serve(async (req) => {
               total_items: a?.total_items ?? null,
               counsel_subject: isCounselSubject(r.subject),
               retro: a?.student_retro ?? null,
+              // EXAM-RETRO-NO-PAPER-V1: 돌아보기 방법과 그 방법으로 적은 것 (자기 것만)
+              review_method: reviewMethodOf(a?.student_review_method),
+              summary: a?.student_summary ?? null,
+              summary_reasons: a?.student_summary_reasons ?? [],
+              reported_wrong_count: a?.student_reported_wrong_count ?? null,
+              self_score: r.actual_score == null ? (a?.student_self_score ?? null) : null,
+              wrong_photos: wrongPhotos.filter(ph => ph.result_id === r.id).map(({ result_id: _r, ...ph }) => ph),
               class_feedback: cfByResult.get(r.id) ?? null,
               redo_requested: !!a?.retro_redo_requested_at && !a?.student_submitted_at,
               student_reflection: a?.student_reflection ?? null,
@@ -1254,7 +1266,7 @@ Deno.serve(async (req) => {
         if (!res || (res as any).student_id !== student_id) {
           return new Response(JSON.stringify({ error: 'Forbidden' }), { status: 403, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
         }
-        const { data: an } = await supabase.from('exam_student_analyses').select('id, status, total_items').eq('result_id', result_id).maybeSingle();
+        const { data: an } = await supabase.from('exam_student_analyses').select('id, status, total_items, wrong_count').eq('result_id', result_id).maybeSingle();
         if ((an as any)?.status === 'published') {
           return new Response(JSON.stringify({ error: '이미 공개된 시험 분석은 고칠 수 없어요.' }), { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
         }
@@ -1270,8 +1282,47 @@ Deno.serve(async (req) => {
           const fv = validateClassFeedback((params as any).class_feedback); if (!fv.ok) return bad(fv.error);
           retroValue = rv.value; feedbackValue = fv.value;
         }
+        // EXAM-RETRO-NO-PAPER-V1: 2단계는 방법에 따라 다르다 (시험지 = 번호와 이유 / 틀린 문제 사진 / 총평만). 수학만.
+        const method = counselSubject && !legacyClient && (params as any).method !== undefined ? reviewMethodOf((params as any).method) : null;
+        const badReq = (error: string) => new Response(JSON.stringify({ error }), { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+        const cleanText = (v: unknown, max: number) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, max) : null);
+        const extra: Record<string, unknown> = {};
+        if (method) extra.student_review_method = method;
+        if (counselSubject && !legacyClient && (res as any).actual_score == null && (params as any).self_score !== undefined) extra.student_self_score = cleanSelfScore((params as any).self_score);
+        let validCodes = new Set<string>();
+        if (method === 'wrong_photos' || method === 'summary') {
+          const { data: tg } = await supabase.from('exam_wrong_reason_tags').select('subject, code').eq('is_active', true).in('subject', [baseSubject((res as any).subject), '공통']);
+          validCodes = new Set(((tg || []) as any[]).map(t => t.code));
+        }
+        type PhotoRow = { id: string; item_number: number | null; reason: string | null; memo: string | null };
+        let photoRows: PhotoRow[] = [];
+        if (method === 'wrong_photos') {
+          const { data: ph } = await supabase.from('exam_wrong_item_photos').select('id, item_number, reason, memo').eq('result_id', result_id).eq('student_id', student_id).order('created_at');
+          const edits = new Map<string, any>((Array.isArray((params as any).photos) ? (params as any).photos : []).map((e: any) => [String(e?.id), e]));
+          photoRows = ((ph || []) as PhotoRow[]).map(row => {
+            const e = edits.get(row.id); if (!e) return row;
+            const n = Number(e.item_number);
+            return { id: row.id, item_number: Number.isInteger(n) && n >= 1 && n <= 60 ? n : null, reason: typeof e.reason === 'string' && validCodes.has(e.reason) ? e.reason : null, memo: cleanText(e.memo, 200) };
+          });
+          const pErr = wrongPhotosError(photoRows, (params as any).no_wrong === true); if (pErr) return badReq(pErr);
+        }
+        if (method === 'summary') {
+          const sErr = summaryError((params as any).summary); if (sErr) return badReq(sErr);
+          extra.student_summary = cleanText((params as any).summary, 500);
+          extra.student_summary_reasons = Array.isArray((params as any).summary_reasons) ? [...validCodes].filter(c => (params as any).summary_reasons.includes(c)) : [];
+          extra.student_reported_wrong_count = cleanWrongCount((params as any).reported_wrong_count);
+        }
         // 문항: 번호 1~60, 이유 하나, 메모 200자
         const clean = new Map<number, { reason: string | null; memo: string | null }>();
+        if (method === 'wrong_photos') {
+          for (const row of photoRows) {
+            const { error: phErr } = await supabase.from('exam_wrong_item_photos').update({ item_number: row.item_number, reason: row.reason, memo: row.memo }).eq('id', row.id);
+            if (phErr) throw phErr;
+            // 번호를 적은 사진은 문항 표시에도 남겨 선생님 화면·초안이 같이 읽는다
+            if (row.item_number != null && !clean.has(row.item_number)) clean.set(row.item_number, { reason: row.reason, memo: row.memo });
+          }
+          extra.student_reported_wrong_count = photoRows.length;
+        } else if (method !== 'summary')
         for (const it of rawItems) {
           const n = Number(it?.item_number); if (!Number.isInteger(n) || n < 1 || n > 60) continue;
           const reason = typeof it?.reason === 'string' && it.reason.trim() ? it.reason.trim().slice(0, 40) : null;
@@ -1280,7 +1331,10 @@ Deno.serve(async (req) => {
         }
         const wrongNums = [...clean.keys()].sort((a, b) => a - b);
         // 학생이 다시 제출하면 이전 표시는 지우고 다시 쓴다. 교사가 대신 표시한 것(source=teacher)보다 학생 제출이 우선.
-        const { error: delErr } = await supabase.from('exam_result_items').delete().eq('result_id', result_id);
+        //   총평만 낸 경우에는 선생님이 대신 표시한 문항은 남기고 학생이 표시한 것만 지운다.
+        let delQ = supabase.from('exam_result_items').delete().eq('result_id', result_id);
+        if (method === 'summary') delQ = delQ.eq('source', 'student');
+        const { error: delErr } = await delQ;
         if (delErr) throw delErr;
         if (wrongNums.length) {
           const { error: insErr } = await supabase.from('exam_result_items').insert(wrongNums.map(n => ({
@@ -1288,10 +1342,14 @@ Deno.serve(async (req) => {
           })));
           if (insErr) throw insErr;
         }
+        // 총평만 낸 경우 틀린 문항 수: 학생이 적은 대략의 수, 없으면 선생님이 표시해 둔 문항 수
+        let keptItems = 0;
+        if (method === 'summary') { const { count: kept } = await supabase.from('exam_result_items').select('id', { count: 'exact', head: true }).eq('result_id', result_id).eq('is_wrong', true); keptItems = kept || 0; }
         const totalN = Number.isInteger(Number(total_items)) && Number(total_items) > 0 ? Math.min(60, Number(total_items)) : ((an as any)?.total_items ?? null);
         const payload: any = {
           result_id, student_id, subject: (res as any).subject, exam_year: (res as any).exam_year, exam_period: (res as any).exam_period,
-          wrong_count: wrongNums.length, total_items: totalN,
+          wrong_count: method === 'wrong_photos' ? photoRows.length : method === 'summary' ? ((extra.student_reported_wrong_count as number | null) ?? keptItems) : wrongNums.length, total_items: totalN,
+          ...extra,
           student_reflection: typeof reflection === 'string' && reflection.trim() ? reflection.trim().slice(0, 500) : null,
           student_submitted_at: new Date().toISOString(),
         };
@@ -1318,6 +1376,14 @@ Deno.serve(async (req) => {
         break;
       }
 
+      // EXAM-RETRO-NO-PAPER-V1: 시험지 없이 돌아보기 시작 · 틀린 문제 사진
+      case 'start_exam_review': case 'upload_wrong_item_photo': case 'delete_wrong_item_photo': {
+        const out = await handleExamNoPaper(action, supabase, student_id, params as Record<string, unknown>);
+        if (out.status !== 200) return new Response(JSON.stringify(out.body), { status: out.status, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+        result = out.body;
+        break;
+      }
+
       // EXAM-PAPER-STUDENT-V1: 학생이 자기 시험지(사진·PDF)를 직접 올린다.
       //   버킷은 직원 전용이라 서비스 권한으로 대신 올리고, 시험 결과 행에 학생 표시(source='student')로 남긴다.
       case 'upload_exam_paper': {
@@ -1332,35 +1398,11 @@ Deno.serve(async (req) => {
         }
         // 과목·시험만 고르고 올리는 경우: 같은 시험 결과 행을 찾고, 없으면 새로 만든다 (성적 시트 동기화와 같은 형식 YYYY / S-a|b / midterm|final)
         if (!result_id) {
-          const SUBJECTS = ['수학', '영어', '국어', '과학'];
-          const subj = String(pickSubject);
-          const year = Number(pickYear);
-          const sem = String(pickSem);
-          const kind = String(pickKind);
-          if (!SUBJECTS.includes(subj) || !Number.isInteger(year) || year < 2020 || year > 2100 || !['1', '2'].includes(sem) || !['a', 'b'].includes(kind)) {
-            return new Response(JSON.stringify({ error: '과목과 시험을 다시 골라 주세요' }), { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+          const found = await findOrCreateResult(supabase, student_id, { subject: pickSubject, exam_year: pickYear, semester: pickSem, exam_kind: pickKind });
+          if ('error' in found) {
+            return new Response(JSON.stringify({ error: found.error }), { status: found.status, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
           }
-          const period = `${sem}-${kind}`;
-          const examType = kind === 'a' ? 'midterm' : 'final';
-          const base = (s: string) => s.startsWith('수학') || /대수|기하|미적분|확률/.test(s) ? '수학' : s.includes('영어') ? '영어' : s.startsWith('국어') || /화법|문학|독서/.test(s) ? '국어' : s.startsWith('과학') || /물리|화학|생명|지구|통합과학/.test(s) ? '과학' : s;
-          const { data: cands } = await supabase.from('student_exam_results').select('id, subject, exam_period')
-            .eq('student_id', student_id).eq('exam_year', year).eq('exam_type', examType).in('exam_period', [period, `${sem}학기`]);
-          const list = ((cands || []) as any[]).filter(c => base(c.subject) === subj);
-          const hit = list.find(c => c.subject === subj && c.exam_period === period) || list.find(c => c.exam_period === period) || list[0];
-          if (hit) {
-            result_id = hit.id;
-          } else {
-            const { data: stRow } = await supabase.from('students').select('school, grade').eq('id', student_id).maybeSingle();
-            const { data: ins, error: insResErr } = await supabase.from('student_exam_results').insert({
-              student_id, school_name: (stRow as any)?.school || '', subject: subj, exam_type: examType,
-              exam_year: year, exam_period: period, grade_at_exam: (stRow as any)?.grade || null, source: 'student_upload',
-            }).select('id').single();
-            if (insResErr || !ins) {
-              console.error('[upload_exam_paper] create result', insResErr?.message);
-              return new Response(JSON.stringify({ error: '저장하지 못했어요. 다시 시도해 주세요' }), { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
-            }
-            result_id = (ins as any).id;
-          }
+          result_id = found.id;
         }
         // 자기 시험 결과에만 올릴 수 있다
         const { data: res } = await supabase.from('student_exam_results').select('id, student_id').eq('id', result_id).maybeSingle();
@@ -1408,6 +1450,8 @@ Deno.serve(async (req) => {
           await supabase.storage.from('exam-results').remove([path]);
           return new Response(JSON.stringify({ error: '저장하지 못했어요. 다시 시도해 주세요' }), { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
         }
+        // EXAM-RETRO-NO-PAPER-V1: 틀린 문제 사진·총평으로 시작한 아이가 시험지를 올리면 방법이 '시험지'로 바뀐다 (적은 내용은 그대로)
+        await switchToPaperOnUpload(supabase, result_id as string);
         result = { success: true, path, result_id };
         break;
       }

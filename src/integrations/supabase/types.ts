@@ -2699,8 +2699,13 @@ export type Database = {
           status: string
           student_id: string
           student_reflection: string | null
+          student_reported_wrong_count: number | null
           student_retro: Json | null
+          student_review_method: string | null
+          student_self_score: number | null
           student_submitted_at: string | null
+          student_summary: string | null
+          student_summary_reasons: string[]
           subject: string
           teacher_confirmed_at: string | null
           teacher_confirmed_by: string | null
@@ -2730,8 +2735,13 @@ export type Database = {
           status?: string
           student_id: string
           student_reflection?: string | null
+          student_reported_wrong_count?: number | null
           student_retro?: Json | null
+          student_review_method?: string | null
+          student_self_score?: number | null
           student_submitted_at?: string | null
+          student_summary?: string | null
+          student_summary_reasons?: string[]
           subject: string
           teacher_confirmed_at?: string | null
           teacher_confirmed_by?: string | null
@@ -2760,8 +2770,13 @@ export type Database = {
           status?: string
           student_id?: string
           student_reflection?: string | null
+          student_reported_wrong_count?: number | null
           student_retro?: Json | null
+          student_review_method?: string | null
+          student_self_score?: number | null
           student_submitted_at?: string | null
+          student_summary?: string | null
+          student_summary_reasons?: string[]
           subject?: string
           teacher_confirmed_at?: string | null
           teacher_confirmed_by?: string | null
@@ -2900,6 +2915,55 @@ export type Database = {
             columns: ["event_id"]
             isOneToOne: false
             referencedRelation: "academy_events"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      exam_wrong_item_photos: {
+        Row: {
+          created_at: string
+          file_path: string
+          id: string
+          item_number: number | null
+          memo: string | null
+          reason: string | null
+          result_id: string
+          student_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          file_path: string
+          id?: string
+          item_number?: number | null
+          memo?: string | null
+          reason?: string | null
+          result_id: string
+          student_id: string
+        }
+        Update: {
+          created_at?: string
+          file_path?: string
+          id?: string
+          item_number?: number | null
+          memo?: string | null
+          reason?: string | null
+          result_id?: string
+          student_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "exam_wrong_item_photos_result_id_fkey"
+            columns: ["result_id"]
+            isOneToOne: false
+            referencedRelation: "student_exam_results"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "exam_wrong_item_photos_student_id_fkey"
+            columns: ["student_id"]
+            isOneToOne: false
+            referencedRelation: "students"
             referencedColumns: ["id"]
           },
         ]

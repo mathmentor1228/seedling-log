@@ -90,18 +90,22 @@ Deno.serve(async (req) => {
     admin.from('students').select('id, name, school, grade_year').eq('id', r.student_id).maybeSingle(),
     admin.from('exam_result_items').select('item_number, is_wrong, reason_tags, memo, source').eq('result_id', resultId).eq('is_wrong', true).order('item_number'),
     admin.from('exam_wrong_reason_tags').select('subject, code, label'),
-    admin.from('exam_student_analyses').select('id, total_items, academy_action_text, final_text, status, student_reflection, student_submitted_at, feedback_method, feedback_items').eq('result_id', resultId).maybeSingle(),
+    admin.from('exam_student_analyses').select('id, total_items, academy_action_text, final_text, status, student_reflection, student_submitted_at, feedback_method, feedback_items, student_review_method, student_summary, student_summary_reasons, student_reported_wrong_count').eq('result_id', resultId).maybeSingle(),
   ]);
   if (!st) return json({ error: 'student_not_found' }, 404);
   const wrong = (an?.feedback_method === 'items' && Array.isArray(an.feedback_items) ? an.feedback_items : items || []) as { item_number: number; reason_tags: string[]; memo: string | null; source?: string | null }[];
-  if (wrong.length === 0) return json({ error: 'no_wrong_items', message: '틀린 문항이 아직 없습니다. 학생이 앱에서 셀프 피드백을 제출하거나, 패널에서 대신 표시해 주세요.' }, 400);
+  // EXAM-RETRO-NO-PAPER-V1: 아이가 시험지 없이 낸 방법(틀린 문제 사진·총평)과 총평 글도 재료로 쓴다
+  const reviewMethod = (an?.student_review_method as string | null) || null;
+  const studentSummary = typeof an?.student_summary === 'string' && an.student_summary.trim() ? an.student_summary.trim().slice(0, 500) : null;
+  const summaryOnly = wrong.length === 0 && !!studentSummary;
+  if (wrong.length === 0 && !summaryOnly) return json({ error: 'no_wrong_items', message: '틀린 문항이 아직 없습니다. 학생이 앱에서 셀프 피드백을 제출하거나, 패널에서 대신 표시해 주세요.' }, 400);
   // EXAM-SELF-REVIEW-V1: 학생이 직접 적은 것인지(셀프 피드백) 교사가 대신 표시한 것인지 재료에 밝힌다
   const byStudent = wrong.some(w => w.source === 'student');
   const reflection = typeof an?.student_reflection === 'string' && an.student_reflection.trim() ? an.student_reflection.trim() : null;
   const tagLabel = new Map(((tags || []) as any[]).map(t => [`${t.subject}|${t.code}`, t.label]));
   const subj = baseSubject(r.subject);
   const label = (code: string) => tagLabel.get(`${subj}|${code}`) || tagLabel.get(`공통|${code}`) || code;
-  if (!wrong.some(w => (w.reason_tags || []).length > 0 || w.memo?.trim())) return json({ error: 'no_tags', message: '틀린 문항에 이유를 선택하거나 적어주세요.' }, 400);
+  if (!summaryOnly && !wrong.some(w => (w.reason_tags || []).length > 0 || w.memo?.trim())) return json({ error: 'no_tags', message: '틀린 문항에 이유를 선택하거나 적어주세요.' }, 400);
 
   // 분석지 문항 난도 (같은 학교·학년·과목·회차)
   let diffByItem = new Map<number, string>(); let examDifficulty: string | null = null;
@@ -134,10 +138,12 @@ Deno.serve(async (req) => {
 시험: ${periodLabel(r.exam_year, r.exam_period, r.exam_type)}
 [기록]
 - 실점수 ${r.actual_score}점${delta != null ? ` (직전 시험 ${r.previous_score}점, ${delta >= 0 ? '+' : ''}${delta})` : ''}${r.expected_score != null ? ` · 가채점 ${r.expected_score}점` : ''}
-- 틀린 문항 ${wrong.length}개${totalItems ? ` / 전체 ${totalItems}문항` : ''}${examDifficulty ? ` · 이번 시험 전체 난도 ${examDifficulty}` : ''}${byStudent ? ' (틀린 이유는 아이가 직접 고른 것)' : ''}
-${wrongLines}${examContext ? `\n[선생님 시험지 분석]\n${examContext}` : ''}${reflection ? `\n- 아이가 스스로 적은 "다음 시험까지 내가 할 것": ${reflection}` : ''}
+${summaryOnly ? `- 돌아보기 방법: 총평만 (시험지와 문항 정보 없음)${an?.student_reported_wrong_count != null ? ` · 아이가 기억하는 틀린 문항 수 약 ${an.student_reported_wrong_count}개` : ''}
+- 아이가 고른 주로 틀린 이유: ${((an?.student_summary_reasons || []) as string[]).map(label).join(', ') || '고르지 않음'}
+- 아이가 직접 적은 총평: ${studentSummary}` : `- 틀린 문항 ${wrong.length}개${totalItems ? ` / 전체 ${totalItems}문항` : ''}${examDifficulty ? ` · 이번 시험 전체 난도 ${examDifficulty}` : ''}${byStudent ? ' (틀린 이유는 아이가 직접 고른 것)' : ''}
+${wrongLines}${reviewMethod === 'wrong_photos' ? '\n- 돌아보기 방법: 틀린 문제만 사진으로 올림 (번호를 적지 않은 문항이 더 있을 수 있음)' : ''}${studentSummary ? `\n- 아이가 직접 적은 총평: ${studentSummary}` : ''}`}${examContext ? `\n[선생님 시험지 분석]\n${examContext}` : ''}${reflection ? `\n- 아이가 스스로 적은 "다음 시험까지 내가 할 것": ${reflection}` : ''}
 
-위 기록만으로(선생님 시험지 분석이 있으면 틀린 문항의 난도·단원·까다로운 점과 연결해서) 학부모께 보내는 글(parent_text)을 JSON으로 작성하세요.${reflection ? ' 아이가 스스로 적은 다짐이 있으면 마지막 문장에서 그 내용을 그대로 살려 쓰세요(새 다짐을 만들지 않습니다).' : ''}`;
+위 기록만으로(선생님 시험지 분석이 있으면 틀린 문항의 난도·단원·까다로운 점과 연결해서) 학부모께 보내는 글(parent_text)을 JSON으로 작성하세요.${summaryOnly ? ' 이번에는 문항 정보가 없습니다. 문항 번호·문항별 난도·문항별 분석을 지어내지 말고, 아이가 적은 총평과 고른 이유에 있는 내용만 "아이가 돌아본 바로는 ~"처럼 옮겨 쓰세요.' : ''}${reflection ? ' 아이가 스스로 적은 다짐이 있으면 마지막 문장에서 그 내용을 그대로 살려 쓰세요(새 다짐을 만들지 않습니다).' : ''}`;
 
   const apiKey = Deno.env.get('LOVABLE_API_KEY'); if (!apiKey) return json({ error: 'LOVABLE_API_KEY_missing' }, 500);
   let text = '', violations: string[] = [], attempts = 0; let retry: string | undefined;
@@ -150,7 +156,7 @@ ${wrongLines}${examContext ? `\n[선생님 시험지 분석]\n${examContext}` : 
   }
   if (violations.length > 0) return json({ ok: false, violations, draft: text, attempts });
 
-  const payload = { result_id: resultId, student_id: r.student_id, subject: r.subject, exam_year: r.exam_year, exam_period: r.exam_period, wrong_count: wrong.length, ai_draft: text, updated_at: new Date().toISOString() } as Record<string, unknown>;
+  const payload = { result_id: resultId, student_id: r.student_id, subject: r.subject, exam_year: r.exam_year, exam_period: r.exam_period, ...(summaryOnly ? {} : { wrong_count: wrong.length }), ai_draft: text, updated_at: new Date().toISOString() } as Record<string, unknown>;
   if (!an) { payload.final_text = text; payload.created_by = user.id; payload.status = 'draft'; }
   else if (!an.final_text || an.status === 'draft') payload.final_text = an.final_text && an.final_text !== an.status ? (an.final_text.trim() ? an.final_text : text) : text;
   const { error } = an ? await admin.from('exam_student_analyses').update(payload).eq('id', an.id) : await admin.from('exam_student_analyses').insert(payload);

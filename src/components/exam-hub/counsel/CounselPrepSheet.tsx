@@ -11,12 +11,13 @@ import { Badge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
 import { FileText, Loader2, RotateCcw, Save, Sparkles, X } from 'lucide-react';
 import { toast } from 'sonner';
+import { ReviewMethodChip, ReviewMethodView, type ReviewMethodFields } from './ReviewMethodView';
 import { GRADE_SYSTEM_LABEL, baseSubject, cycleKeyOf, isCounselSubject, summarizeGrades, type ClassFeedback, type GradeRow, type GradeSystem, type Retro } from '@/lib/examRetro';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const db = supabase as any;
 type Result = { id: string; subject: string; exam_year: number; exam_period: string; exam_type: string; actual_score: number | null; previous_score: number | null };
-type Analysis = { id: string; result_id: string; student_retro: Retro | null; student_reflection: string | null; student_submitted_at: string | null; retro_redo_requested_at: string | null; academy_action_text: string | null; counseled_at: string | null; status: string; wrong_count: number; total_items: number | null };
+type Analysis = ReviewMethodFields & { id: string; result_id: string; student_retro: Retro | null; student_reflection: string | null; student_submitted_at: string | null; retro_redo_requested_at: string | null; academy_action_text: string | null; counseled_at: string | null; status: string; wrong_count: number; total_items: number | null };
 type BookingLite = { topics: string[]; topic_note: string | null } | null;
 
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
@@ -42,7 +43,7 @@ export function CounselPrepSheet({ studentId, year, period, booking, onClose, on
       const results = ((resR.data || []) as Result[]).filter(r => isCounselSubject(r.subject) && cycleKeyOf(r)?.period === period);
       const ids = results.map(r => r.id);
       const [anR, itR, cfR] = ids.length ? await Promise.all([
-        db.from('exam_student_analyses').select('id, result_id, student_retro, student_reflection, student_submitted_at, retro_redo_requested_at, academy_action_text, counseled_at, status, wrong_count, total_items').in('result_id', ids),
+        db.from('exam_student_analyses').select('id, result_id, student_retro, student_reflection, student_submitted_at, retro_redo_requested_at, academy_action_text, counseled_at, status, wrong_count, total_items, student_review_method, student_summary, student_summary_reasons, student_reported_wrong_count, student_self_score').in('result_id', ids),
         db.from('exam_result_items').select('result_id, item_number, reason_tags, memo').in('result_id', ids).eq('is_wrong', true).order('item_number'),
         db.from('exam_class_feedback').select('result_id, answers').in('result_id', ids),
       ]) : [{ data: [] }, { data: [] }, { data: [] }];
@@ -125,7 +126,7 @@ export function CounselPrepSheet({ studentId, year, period, booking, onClose, on
       </CardHeader>
       <CardContent className="space-y-5">
         {booking && <Field label="이야기하고 싶은 것">{booking.topics.join(', ') || '고르지 않음'}{booking.topic_note && ` · ${booking.topic_note}`}</Field>}
-        {d.results.length === 0 && <p className="text-sm text-muted-foreground">이 회차의 수학 시험 기록이 없습니다. 학생이 시험지를 올리거나 점수가 들어오면 돌아보기를 쓸 수 있습니다.</p>}
+        {d.results.length === 0 && <p className="text-sm text-muted-foreground">이 회차의 수학 시험 기록이 없습니다. 학생이 시험지를 올리거나, 틀린 문제 사진·총평으로 돌아보기를 시작하거나, 점수가 들어오면 여기에 보입니다.</p>}
 
         {d.results.map(r => {
           const a = d.analyses.find(x => x.result_id === r.id) || null;
@@ -143,6 +144,7 @@ export function CounselPrepSheet({ studentId, year, period, booking, onClose, on
                 <span className="font-semibold">{r.actual_score != null ? `${r.actual_score}점` : '점수 없음'}</span>
                 {delta != null && <span className={delta >= 0 ? 'text-emerald-500' : 'text-red-500'}>직전 {r.previous_score}점 대비 {delta > 0 ? `+${delta}` : delta}</span>}
                 <span className="text-xs text-muted-foreground">{a?.student_submitted_at ? `${a.student_submitted_at.slice(0, 10)} 제출` : '돌아보기 미제출'}</span>
+                <ReviewMethodChip method={a?.student_review_method || (a?.student_submitted_at ? 'paper' : null)} />
               </div>
               <div className="grid gap-3 md:grid-cols-2">
                 <div className="space-y-1.5">
@@ -155,8 +157,9 @@ export function CounselPrepSheet({ studentId, year, period, booking, onClose, on
                 </div>
                 <div className="space-y-1.5">
                   <p className="text-xs font-semibold text-muted-foreground">2단계 · 틀린 문제 {items.length}개{a?.total_items ? ` / ${a.total_items}문항` : ''}</p>
-                  {reasonCounts.size === 0 ? <p className="text-sm text-muted-foreground">표시한 문항이 없습니다.</p>
+                  {reasonCounts.size === 0 ? (a?.student_review_method === 'summary' ? null : <p className="text-sm text-muted-foreground">표시한 문항이 없습니다.</p>)
                     : [...reasonCounts.entries()].sort((x, y) => y[1].length - x[1].length).map(([k, nums]) => <Field key={k} label={`${k} ${nums.length}개`}>{nums.map(n => `${n}번`).join(', ')}</Field>)}
+                  <ReviewMethodView resultId={r.id} analysis={a} tagLabel={label} hasActualScore={r.actual_score != null} />
                   <div className="rounded-md bg-muted/50 p-2 text-sm"><p className="text-xs text-muted-foreground">앞으로의 방향</p><p className="whitespace-pre-wrap">{a?.student_reflection || '적지 않았습니다.'}</p></div>
                 </div>
               </div>
