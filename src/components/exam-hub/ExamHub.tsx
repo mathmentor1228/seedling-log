@@ -15,7 +15,7 @@ import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Switch } from '@/components/ui/switch';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { AlertTriangle, Bell, BookOpen, CalendarClock, CalendarDays, ClipboardCheck, FileBarChart2, GraduationCap, History, ListChecks, Loader2, RefreshCw, Search, UserRound, Users, UserCog } from 'lucide-react';
+import { AlertTriangle, Bell, BookOpen, CalendarClock, CalendarDays, ClipboardCheck, FileBarChart2, GraduationCap, History, ListChecks, Loader2, RefreshCw, Search, UserRound, Users, UserCog, MessagesSquare } from 'lucide-react';
 import { normalizeSchool } from '@/components/exam-board/cycleUtils';
 import { useExamHubData } from './useExamHubData';
 import {
@@ -32,6 +32,7 @@ import { HelpTip } from '@/components/ui/help-tip';
 import { StudentResultsTab } from './StudentResultsTab';
 import { PaperAnalysisTab } from './PaperAnalysisTab';
 import { PastExamsTable } from './PastExamsTable';
+import { ExamCounselTab } from './counsel/ExamCounselTab';
 
 const ExamPrepScheduleManager = lazy(() => import('@/components/ExamPrepScheduleManager').then(m => ({ default: m.ExamPrepScheduleManager })));
 const PrincipalDirectionBoard = lazy(() => import('@/components/exam-board/PrincipalDirectionBoard').then(m => ({ default: m.PrincipalDirectionBoard })));
@@ -41,15 +42,16 @@ type Tab = (typeof TABS)[number];
 const PAST_WINDOW_DAYS = 45;
 const SCOPE_ALERT_DAYS = 21;
 const REVIEW_WINDOW_DAYS = 60;
-const MODES = ['schedule', 'review', 'subject', 'student', 'history'] as const;
+const MODES = ['schedule', 'review', 'subject', 'student', 'history', 'counsel'] as const;
 /** 탭에 보이는 모드 (history는 ?view=history 호환용, 표는 기록·과목 안에 들어 있음) */
-const TAB_MODES = ['schedule', 'review', 'subject', 'student'] as const;
+const TAB_MODES = ['schedule', 'review', 'subject', 'student', 'counsel'] as const;
 type Mode = (typeof MODES)[number];
 const MODE_META: Record<Mode, { label: string; icon: React.ElementType; help: string }> = {
   schedule: { label: '일정', icon: CalendarDays, help: '다가오는 시험과 진행 중인 시험. 시험일·범위·수행평가·특강 준비.' },
   review: { label: '마감 점검', icon: ListChecks, help: `최근 끝난 시험의 점수·시험지·분석지가 다 들어왔는지 과목×선생님 격자로. 기록 기준점은 ${RESULT_TRACKING_SINCE.label}이며 그 이전 시험은 점검하지 않습니다.` },
   subject: { label: '기록·과목', icon: BookOpen, help: '학교·학년·과목을 고르면 회차별 우리 학생 평균·분포, 시험지 특성(난도·논술형·영역·총평·티칭 메모), 범위 이력, 현재 학생 추이 표. 수업 준비와 신규 상담 요약용. 선생님은 담당 과목만.' },
   student: { label: '기록·학생', icon: UserRound, help: '학생 한 명의 과목별 점수 흐름과 학원의 조치(특강·클리닉·주간 코멘트·조치 메모). 원장은 전 과목 통합 상담 자료로, 과목 선생님은 자기 과목만 봅니다. "상담 요약 복사"로 바로 꺼내 씁니다.' },
+  counsel: { label: '상담', icon: MessagesSquare, help: '시험 뒤 1:1 상담. 원장: 상담 시간 열기 · 신청 현황 · 학생이 미리 적은 회고와 성적을 모은 상담 준비 한 장. 선생님: 담당 학생의 수업 피드백 집계(이름 없음).' },
   history: { label: '기록·표', icon: History, help: `과거 시험까지 학생×과목 점수 표. ${RESULT_TRACKING_SINCE.label}부터 전부 기록하고, 그 이전은 찾는 대로 채웁니다(빈 칸은 미입력이 아님). 과목별 학교 경향과 학생별 상담 화면은 다음 단계에서 여기로 들어옵니다.` },
 };
 
@@ -295,6 +297,9 @@ export function ExamHub() {
           currentUserId={user?.id ?? null} currentUserName={fullName ?? null} isAdmin={isAdmin} isTeacher={isTeacher} myStudentIds={myStudentIds}
           selectedId={params.get('student')} onSelect={id => { const p = new URLSearchParams(params); p.set('mode', 'student'); p.set('student', id); setParams(p); }} reload={data.reload} />
       )}
+
+      {/* EXAM-RETRO-COUNSEL-V1: 시험 뒤 1:1 상담 (데이터를 따로 불러온다) */}
+      {mode === 'counsel' && <ExamCounselTab isAdmin={isAdmin} userId={user?.id ?? null} />}
 
       {/* ② 마감 점검 */}
       {mode === 'review' && !data.loading && (

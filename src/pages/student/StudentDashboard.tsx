@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'react';
 import { useStudentAuth } from '@/lib/studentAuth';
 import { studentApi } from '@/lib/studentApi';
+import { homeCardStatus } from '@/lib/examRetro';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -132,6 +133,8 @@ export default function StudentDashboard() {
   const [hideExamSchedule, setHideExamSchedule] = useState(false);
   // EXAM-SELF-REVIEW-V1: 점수는 들어왔는데 아직 돌아보지 않은 시험 수
   const [examSelfReviewPending, setExamSelfReviewPending] = useState(0);
+  // EXAM-RETRO-COUNSEL-V1: 수학 돌아보기·상담 신청에서 남은 단계 한 줄
+  const [examCounselHint, setExamCounselHint] = useState<string | null>(null);
 
   useEffect(() => {
     if (student?.id) {
@@ -168,6 +171,8 @@ export default function StudentDashboard() {
         setTotalPoints(data.total_points);
         setHideExamSchedule(!!data.hide_exam_schedule);
         setExamSelfReviewPending(Number(data.exam_self_review_pending) || 0);
+        const ec = data.exam_counsel;
+        setExamCounselHint(ec?.cycle && ec.needs_paper && ec.slots_open ? '수학 시험지를 올리면 돌아보기와 상담 신청을 할 수 있어요' : ec?.cycle && ec.eligible ? homeCardStatus({ pendingCounselReviews: ec.pending, redoRequested: ec.redo, submittedAny: ec.submitted, hasBooking: !!ec.booking, noTime: !!ec.no_time, slotsOpen: ec.slots_open }) : null);
         // Filter out expired, closed, deadline-passed, and '없음' homework
         const filteredHomework = (data.pending_homework || []).filter((hw: any) =>
           hw.check_status === 'unchecked' &&
@@ -378,7 +383,7 @@ export default function StudentDashboard() {
 
       {/* EXAM-SELF-REVIEW-V1 (vault 19 §21): 점수가 들어온 시험을 아직 돌아보지 않았으면 홈에서 바로 안내. 돌아볼 시험이 없어도 입구는 항상 보이게 한다 */}
       <Link to="/student/exam-review" className="block">
-        <Card className={examSelfReviewPending > 0 ? "border-amber-300 bg-amber-50 dark:bg-amber-950/20" : ""}>
+        <Card className={examSelfReviewPending > 0 || examCounselHint ? "border-amber-300 bg-amber-50 dark:bg-amber-950/20" : ""}>
           <CardContent className="py-3 px-4 flex items-center gap-3">
             <ClipboardCheck className={cn("h-5 w-5 shrink-0", examSelfReviewPending > 0 ? "text-amber-700" : "text-muted-foreground")} />
             <div className="min-w-0 flex-1">
@@ -390,6 +395,7 @@ export default function StudentDashboard() {
                   ? '점수가 들어왔어요. 틀린 번호와 이유를 적으면 선생님과 면담할 때 같이 봐요.'
                   : '시험지를 올리고 틀린 번호와 이유를 적어둘 수 있어요.'}
               </p>
+              {examCounselHint && <p className="mt-1 text-xs font-semibold text-amber-800 dark:text-amber-300">{examCounselHint}</p>}
             </div>
             <ChevronRight className="h-4 w-4 text-muted-foreground shrink-0" />
           </CardContent>

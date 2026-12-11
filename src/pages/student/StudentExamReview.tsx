@@ -15,6 +15,10 @@ import { StudentStudyTabs } from '@/components/student/StudentStudyTabs';
 import { CheckCircle2, ChevronRight, ClipboardCheck, FileText, Loader2, Lock, MessageCircle, Send, Trash2, Upload } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { toast } from 'sonner';
+import { DIRECTION_MAX, DIRECTION_MIN, directionError, validateClassFeedback, validateRetro, type ClassFeedback, type Retro } from '@/lib/examRetro';
+import { ClassFeedbackStep, COUNSEL_NOTICE, RetroStep, StepHeader } from '@/components/student/exam-review/MathSteps';
+import { CounselStep } from '@/components/student/exam-review/CounselStep';
+import { GradesStep } from '@/components/student/exam-review/GradesStep';
 
 type ReviewList = NonNullable<Awaited<ReturnType<typeof studentApi.getExamSelfReviews>>['data']>['reviews'];
 type Review = ReviewList[number];
@@ -62,6 +66,7 @@ export default function StudentExamReview() {
       <div className="px-1">
         <h1 className="text-lg font-bold flex items-center gap-2"><ClipboardCheck className="h-5 w-5 text-primary" />내 시험 돌아보기</h1>
         <p className="text-sm text-muted-foreground mt-1">시험지를 보면서 틀린 번호와 이유를 적어요. 적은 내용을 가지고 선생님과 1:1로 공부 방법을 이야기해요.</p>
+        <p className="text-xs text-muted-foreground mt-1">수학은 돌아보기를 제출하면 원장 선생님과의 1:1 상담 시간을 고를 수 있어요. 목록에 시험이 없으면 시험지를 먼저 올려요.</p>
       </div>
 
       <QuickPaperUpload onDone={() => void load()} />
@@ -82,6 +87,7 @@ export default function StudentExamReview() {
                     <span className="text-[11px] px-1.5 py-0.5 rounded bg-primary/10 text-primary font-medium">{baseSubject(r.subject)}</span>
                     <span className="text-sm font-semibold">{examLabel(r)}</span>
                     <span className={cn('text-[11px] px-1.5 py-0.5 rounded', STAGE[st].cls)}>{STAGE[st].label}</span>
+                    {r.redo_requested && <span className="text-[11px] px-1.5 py-0.5 rounded bg-red-100 text-red-800">다시 적기 요청</span>}
                   </div>
                   <div className="mt-1 text-xs text-muted-foreground">
                     {r.actual_score != null ? <>{r.actual_score}점{d != null && d !== 0 && <span className={d > 0 ? 'text-emerald-600' : 'text-red-600'}> ({d > 0 ? `+${d}` : d})</span>}</> : '점수 없음'}
@@ -200,6 +206,12 @@ function ReviewSheet({ review: r, tags, onClose, onSaved, onUploaded }: { review
     reflection: r.student_reflection || '',
     total: r.total_items || Math.max(25, ...r.items.map(it => it.item_number)),
   }));
+  // EXAM-RETRO-COUNSEL-V1: 수학 시험은 네 단계(기본 회고 → 틀린 문제 → 수업 피드백 → 상담 신청)를 한 화면에 이어서 보여 준다
+  const isMath = !!r.counsel_subject;
+  const [retro, setRetro] = useState<Partial<Retro>>(r.retro || {});
+  const [feedback, setFeedback] = useState<Partial<ClassFeedback>>(r.class_feedback || {});
+  const [gradesOpen, setGradesOpen] = useState(false);
+  const retroDone = validateRetro(retro).ok, feedbackDone = validateClassFeedback(feedback).ok;
   const [saving, setSaving] = useState(false);
   const [step, setStep] = useState<1 | 2 | 3>(r.items.length ? 2 : 1);
   const nums = Array.from({ length: Math.min(60, draft.total) }, (_, i) => i + 1);
@@ -247,15 +259,21 @@ function ReviewSheet({ review: r, tags, onClose, onSaved, onUploaded }: { review
   async function submit() {
     if (locked) return;
     if (wrongNums.length > 0 && missingReason.length > 0) { toast.error(`${missingReason.map(n => `${n}번`).join(', ')} 이유를 골라 주세요`); setStep(2); return; }
-    if (draft.reflection.trim().length < 5) { toast.error('"다음 시험까지 내가 할 것"을 한 줄 적어 주세요'); setStep(3); return; }
+    if (isMath) {
+      const rv = validateRetro(retro); if ('error' in rv) { toast.error(rv.error); return; }
+      const dErr = directionError(draft.reflection); if (dErr) { toast.error(dErr); return; }
+      const fv = validateClassFeedback(feedback); if ('error' in fv) { toast.error(fv.error); return; }
+    } else if (draft.reflection.trim().length < 5) { toast.error('"다음 시험까지 내가 할 것"을 한 줄 적어 주세요'); setStep(3); return; }
     setSaving(true);
     const { data, error } = await studentApi.submitExamSelfReview({
       result_id: r.id, total_items: draft.total,
       items: wrongNums.map(n => ({ item_number: n, reason: draft.wrong.get(n)!.reason, memo: draft.wrong.get(n)!.memo || null })),
       reflection: draft.reflection,
+      ...(isMath ? { retro, class_feedback: feedback } : {}),
     });
     setSaving(false);
     if (error || !data?.success) { toast.error(error || '저장하지 못했어요. 다시 시도해 주세요'); return; }
+    if (isMath) { toast.success('제출했어요. 이제 아래에서 상담 시간을 골라요 👍'); onUploaded(); return; }
     toast.success('제출했어요. 선생님과 면담할 때 같이 봐요 👍');
     onSaved();
   }
@@ -273,6 +291,8 @@ function ReviewSheet({ review: r, tags, onClose, onSaved, onUploaded }: { review
         </DialogHeader>
 
         <div className="p-4 space-y-5 text-sm">
+          {isMath && !locked && <p className="rounded-lg bg-primary/10 px-3 py-2 text-xs text-primary">{COUNSEL_NOTICE}</p>}
+          {isMath && r.redo_requested && <p className="rounded-lg border border-red-300 bg-red-50 px-3 py-2 text-xs text-red-800">원장 선생님이 다시 적기를 요청했어요. 고민과 방향을 더 구체적으로 적어 주세요.</p>}
           {/* 시험지 — 올린 걸 바로 열고, 학생도 사진·PDF를 직접 올린다 */}
           <div className="space-y-2">
             {r.pdfs.length > 0 && (
@@ -326,8 +346,17 @@ function ReviewSheet({ review: r, tags, onClose, onSaved, onUploaded }: { review
             </div>
           )}
 
+          {/* 1단계. 기본 회고 (수학) */}
+          {isMath && (
+            <section className="space-y-3">
+              <StepHeader n={1} title="기본 회고" hint="시험 전체를 돌아봐요" done={retroDone} />
+              <RetroStep value={retro} onChange={setRetro} disabled={locked} />
+            </section>
+          )}
+          {isMath && <StepHeader n={2} title="틀린 문제" hint="번호를 누르고 이유를 골라요" done={missingReason.length === 0 && !directionError(draft.reflection)} />}
+
           {/* 단계 표시 */}
-          {!locked && (
+          {!locked && !isMath && (
             <div className="grid grid-cols-3 gap-1 text-[11px]">
               {([1, 2, 3] as const).map(s => (
                 <button key={s} type="button" onClick={() => setStep(s)} className={cn('rounded-md py-1.5 border', step === s ? 'border-primary bg-primary/10 text-primary font-semibold' : 'text-muted-foreground')}>
@@ -338,7 +367,7 @@ function ReviewSheet({ review: r, tags, onClose, onSaved, onUploaded }: { review
           )}
 
           {/* ① 틀린 번호 */}
-          {(locked || step === 1) && (
+          {(locked || isMath || step === 1) && (
             <section className="space-y-2">
               <div className="flex items-center gap-2">
                 <span className="font-semibold">틀린 번호</span>
@@ -353,14 +382,14 @@ function ReviewSheet({ review: r, tags, onClose, onSaved, onUploaded }: { review
               {!locked && (
                 <div className="flex items-center justify-between">
                   <button type="button" className="text-xs text-primary" onClick={() => setDraft(d => ({ ...d, total: Math.min(60, d.total + 5) }))}>번호 더 보기 (+5)</button>
-                  {wrongNums.length === 0 ? <span className="text-xs text-muted-foreground">다 맞았으면 바로 ③으로</span> : <Button size="sm" className="h-8" onClick={() => setStep(2)}>다음: 이유 고르기</Button>}
+                  {isMath ? null : wrongNums.length === 0 ? <span className="text-xs text-muted-foreground">다 맞았으면 바로 ③으로</span> : <Button size="sm" className="h-8" onClick={() => setStep(2)}>다음: 이유 고르기</Button>}
                 </div>
               )}
             </section>
           )}
 
           {/* ② 이유 */}
-          {(locked || step === 2) && wrongNums.length > 0 && (
+          {(locked || isMath || step === 2) && wrongNums.length > 0 && (
             <section className="space-y-2">
               <div className="font-semibold">왜 틀렸을까? <span className="text-xs font-normal text-muted-foreground">번호마다 하나씩 골라요</span></div>
               <div className="space-y-2">
@@ -379,21 +408,25 @@ function ReviewSheet({ review: r, tags, onClose, onSaved, onUploaded }: { review
                       : <Input value={it.memo} onChange={e => setMemo(n, e.target.value)} placeholder="한 줄 더 (선택) — 어떤 개념? 어떤 실수?" className="h-8 text-xs" maxLength={200} />}
                   </div>); })}
               </div>
-              {!locked && <div className="flex justify-between"><Button size="sm" variant="outline" className="h-8" onClick={() => setStep(1)}>이전</Button><Button size="sm" className="h-8" onClick={() => setStep(3)} disabled={missingReason.length > 0}>다음: 내가 할 것</Button></div>}
+              {!locked && !isMath && <div className="flex justify-between"><Button size="sm" variant="outline" className="h-8" onClick={() => setStep(1)}>이전</Button><Button size="sm" className="h-8" onClick={() => setStep(3)} disabled={missingReason.length > 0}>다음: 내가 할 것</Button></div>}
             </section>
           )}
-          {!locked && step === 2 && wrongNums.length === 0 && (
+          {!locked && !isMath && step === 2 && wrongNums.length === 0 && (
             <p className="text-xs text-muted-foreground">틀린 번호가 없어요. ①에서 번호를 누르거나, 다 맞았으면 ③으로 가요.</p>
           )}
 
           {/* ③ 다짐 */}
-          {(locked || step === 3) && (
+          {(locked || isMath || step === 3) && (
             <section className="space-y-2">
-              <div className="font-semibold">다음 시험까지 내가 할 것 <span className="text-xs font-normal text-muted-foreground">한 줄이면 돼요</span></div>
+              {isMath ? (
+                <div><label htmlFor="direction" className="font-semibold">앞으로의 방향 <span className="text-red-600">*</span></label>
+                  <p className="text-[11px] text-muted-foreground">다음 시험까지 무엇을 어떻게 바꿀지 적어요. 예: 매일 30분 오답 다시 풀기.</p></div>
+              ) : <div className="font-semibold">다음 시험까지 내가 할 것 <span className="text-xs font-normal text-muted-foreground">한 줄이면 돼요</span></div>}
               {locked ? <p className="rounded-lg bg-muted/50 px-3 py-2 whitespace-pre-wrap">{r.student_reflection || '적지 않았어요'}</p>
-                : <Textarea value={draft.reflection} onChange={e => setDraft(d => ({ ...d, reflection: e.target.value }))} rows={3} maxLength={500}
+                : <Textarea id={isMath ? 'direction' : undefined} value={draft.reflection} onChange={e => setDraft(d => ({ ...d, reflection: e.target.value }))} rows={3} maxLength={DIRECTION_MAX}
                     placeholder="예: 계산 실수가 3개라서, 문제 풀고 나서 답 검산을 꼭 한 번 더 하기" className="text-sm" />}
-              {!locked && (
+              {isMath && !locked && <p className={cn('text-[11px] text-right', draft.reflection.trim().length >= DIRECTION_MIN ? 'text-emerald-600' : 'text-muted-foreground')}>{draft.reflection.trim().length}자 / {DIRECTION_MIN}자 이상</p>}
+              {!locked && !isMath && (
                 <div className="flex items-center justify-between gap-2">
                   <Button size="sm" variant="outline" className="h-9" onClick={() => setStep(wrongNums.length ? 2 : 1)}>이전</Button>
                   <Button className="h-9 flex-1" disabled={saving} onClick={submit}>
@@ -402,8 +435,38 @@ function ReviewSheet({ review: r, tags, onClose, onSaved, onUploaded }: { review
                   </Button>
                 </div>
               )}
-              {!locked && stage !== 'todo' && <p className="text-[11px] text-muted-foreground">{r.student_submitted_at?.slice(0, 10)}에 제출했어요. 공개 전까지는 고칠 수 있어요.</p>}
+              {!locked && !isMath && stage !== 'todo' && <p className="text-[11px] text-muted-foreground">{r.student_submitted_at?.slice(0, 10)}에 제출했어요. 공개 전까지는 고칠 수 있어요.</p>}
             </section>
+          )}
+
+          {/* 3단계. 수업 방식 피드백 → 제출 → (선택) 성적 올리기 → 4단계. 상담 신청 */}
+          {isMath && (
+            <>
+              <section className="space-y-3">
+                <StepHeader n={3} title="수업 방식 피드백" hint="수학 수업을 돌아봐요" done={feedbackDone} />
+                <ClassFeedbackStep value={feedback} onChange={setFeedback} disabled={locked} />
+              </section>
+              {!locked && (
+                <div className="space-y-1">
+                  <Button className="h-10 w-full" disabled={saving} onClick={submit}>
+                    {saving ? <Loader2 className="h-4 w-4 animate-spin mr-1" /> : stage === 'todo' ? <Send className="h-4 w-4 mr-1" /> : <CheckCircle2 className="h-4 w-4 mr-1" />}
+                    {stage === 'todo' ? '돌아보기 제출하기' : '고쳐서 다시 제출'}
+                  </Button>
+                  {stage !== 'todo' && <p className="text-[11px] text-muted-foreground">{r.student_submitted_at?.slice(0, 10)}에 제출했어요. 공개 전까지는 고칠 수 있어요.</p>}
+                </div>
+              )}
+              <section className="space-y-3 border-t pt-4">
+                <div className="flex items-center gap-2">
+                  <StepHeader n="+" title="성적 올리기" hint="선택 · 건너뛰어도 돼요" />
+                  <Button size="sm" variant="outline" className="ml-auto h-8 text-xs" onClick={() => setGradesOpen(o => !o)}>{gradesOpen ? '접기' : '성적 올리기'}</Button>
+                </div>
+                {gradesOpen && <GradesStep />}
+              </section>
+              <section className="space-y-3 border-t pt-4">
+                <StepHeader n={4} title="1:1 상담 신청" hint="원장 선생님과 15분" />
+                <CounselStep submitted={stage !== 'todo' && !!r.retro} onChanged={onUploaded} />
+              </section>
+            </>
           )}
         </div>
       </DialogContent>

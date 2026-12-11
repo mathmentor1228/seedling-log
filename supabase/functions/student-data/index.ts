@@ -1,5 +1,7 @@
 // STUDENT-APP-V1: Secure data fetching for student app (bypasses RLS via service role)
 import { createClient } from 'npm:@supabase/supabase-js@2';
+import { counselState, handleExamCounsel } from './examCounsel.ts';
+import { baseSubject, cycleKeyOf, directionError, isCounselSubject, validateClassFeedback, validateRetro } from '../_shared/examRetro.ts';
 
 declare const EdgeRuntime: { waitUntil: (promise: Promise<unknown>) => void };
 
@@ -404,6 +406,8 @@ Deno.serve(async (req) => {
           total_points: studentData?.total_points || 0,
           hide_exam_schedule: hideExamSchedule,
           exam_self_review_pending: examSelfReviewPending,
+          // EXAM-RETRO-COUNSEL-V1: 홈 카드에 남은 단계(수학 돌아보기·상담 신청)를 보여 주기 위한 상태
+          exam_counsel: await counselState(supabase, student_id).catch(() => null),
           pending_homework: (homeworkData || []).filter((hw: any) => hw.content?.trim() !== '없음'),
           upcoming_classes: upcomingClasses,
           vocab_schedules: vocabScheduleRes.data || [],
@@ -1177,21 +1181,25 @@ Deno.serve(async (req) => {
       case 'exam_self_reviews': {
         const { data: results } = await supabase
           .from('student_exam_results')
-          .select('id, subject, exam_type, exam_date, exam_year, exam_period, actual_score, previous_score, school_name')
+          .select('id, subject, exam_type, exam_date, exam_year, exam_period, actual_score, previous_score, school_name, source')
           .eq('student_id', student_id)
-          .or('actual_score.not.is.null,source.eq.student_upload')
           .order('exam_year', { ascending: false, nullsFirst: false })
           .order('exam_period', { ascending: false, nullsFirst: false })
           .order('subject', { ascending: true })
-          .limit(24);
-        const rows = (results || []) as any[];
+          .limit(80);
+        // 점수가 들어왔거나, 학생이 직접 만든 행이거나, 학생이 시험지를 올린 시험만 목록에 보인다
+        //   (성적 시트가 미리 만들어 둔 빈 행도 시험지를 올리면 바로 돌아볼 수 있다)
+        const allRows = (results || []) as any[];
+        const { data: ownPapers } = allRows.length ? await supabase.from('student_exam_result_pdfs').select('result_id').in('result_id', allRows.map(r => r.id)).eq('source', 'student') : { data: [] as any[] };
+        const withOwnPaper = new Set(((ownPapers || []) as any[]).map(p => p.result_id));
+        const rows = allRows.filter(r => r.actual_score != null || r.source === 'student_upload' || withOwnPaper.has(r.id)).slice(0, 24);
         const ids = rows.map(r => r.id);
         let pdfs: any[] = [], items: any[] = [], analyses: any[] = [], tags: any[] = [];
         if (ids.length) {
           const [p, it, an, tg] = await Promise.all([
             supabase.from('student_exam_result_pdfs').select('id, result_id, storage_path, display_title, source').in('result_id', ids).then((r: any) => r, () => ({ data: [] })),
             supabase.from('exam_result_items').select('result_id, item_number, reason_tags, memo, source').in('result_id', ids).then((r: any) => r, () => ({ data: [] })),
-            supabase.from('exam_student_analyses').select('result_id, status, total_items, wrong_count, student_reflection, student_submitted_at, counseled_at, published_at, final_text, academy_action_text').in('result_id', ids).then((r: any) => r, () => ({ data: [] })),
+            supabase.from('exam_student_analyses').select('result_id, status, total_items, wrong_count, student_reflection, student_submitted_at, counseled_at, published_at, final_text, academy_action_text, student_retro, retro_redo_requested_at').in('result_id', ids).then((r: any) => r, () => ({ data: [] })),
             supabase.from('exam_wrong_reason_tags').select('subject, code, label, sort_order').eq('is_active', true).order('sort_order').then((r: any) => r, () => ({ data: [] })),
           ]);
           pdfs = p.data || []; items = it.data || []; analyses = an.data || []; tags = tg.data || [];
@@ -1204,7 +1212,12 @@ Deno.serve(async (req) => {
           } catch { /* 서명 실패는 PDF 없음으로 */ }
         }));
         const anByResult = new Map<string, any>(analyses.map((a: any) => [a.result_id, a]));
+        // EXAM-RETRO-COUNSEL-V1: 수학 시험은 기본 회고·수업 피드백·상담 신청까지 네 단계. 학생에게는 자기 답만 돌려준다.
+        const { data: cfRows } = ids.length ? await supabase.from('exam_class_feedback').select('result_id, answers').in('result_id', ids) : { data: [] as any[] };
+        const cfByResult = new Map<string, any>(((cfRows || []) as any[]).map((c: any) => [c.result_id, c.answers]));
+        const counsel = await counselState(supabase, student_id);
         result = {
+          counsel,
           reviews: rows.map(r => {
             const a = anByResult.get(r.id) || null;
             const published = a?.status === 'published';
@@ -1214,6 +1227,10 @@ Deno.serve(async (req) => {
               pdfs: pdfs.filter((pf: any) => pf.result_id === r.id).map((pf: any) => ({ id: pf.id, title: pf.display_title, url: signedPdf.get(pf.id) || null, source: pf.source })),
               items: items.filter((it: any) => it.result_id === r.id).map((it: any) => ({ item_number: it.item_number, reason: (it.reason_tags || [])[0] || null, memo: it.memo, source: it.source })).sort((x: any, y: any) => x.item_number - y.item_number),
               total_items: a?.total_items ?? null,
+              counsel_subject: isCounselSubject(r.subject),
+              retro: a?.student_retro ?? null,
+              class_feedback: cfByResult.get(r.id) ?? null,
+              redo_requested: !!a?.retro_redo_requested_at && !a?.student_submitted_at,
               student_reflection: a?.student_reflection ?? null,
               student_submitted_at: a?.student_submitted_at ?? null,
               counseled_at: a?.counseled_at ?? null,
@@ -1233,13 +1250,25 @@ Deno.serve(async (req) => {
         if (!result_id || !Array.isArray(rawItems)) {
           return new Response(JSON.stringify({ error: 'Missing result_id/items' }), { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
         }
-        const { data: res } = await supabase.from('student_exam_results').select('id, student_id, subject, exam_year, exam_period, actual_score').eq('id', result_id).maybeSingle();
+        const { data: res } = await supabase.from('student_exam_results').select('id, student_id, subject, exam_year, exam_period, exam_type, actual_score').eq('id', result_id).maybeSingle();
         if (!res || (res as any).student_id !== student_id) {
           return new Response(JSON.stringify({ error: 'Forbidden' }), { status: 403, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
         }
         const { data: an } = await supabase.from('exam_student_analyses').select('id, status, total_items').eq('result_id', result_id).maybeSingle();
         if ((an as any)?.status === 'published') {
           return new Response(JSON.stringify({ error: '이미 공개된 시험 분석은 고칠 수 없어요.' }), { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+        }
+        // EXAM-RETRO-COUNSEL-V1: 수학 시험은 1단계(기본 회고)·앞으로의 방향·3단계(수업 피드백)를 모두 채워야 제출된다
+        const counselSubject = isCounselSubject((res as any).subject);
+        let retroValue: unknown = undefined, feedbackValue: unknown = undefined;
+        // 예전 화면(회고 칸이 없는 버전)이 아직 열려 있는 학생은 지금처럼 제출되게 둔다. 그 제출로는 상담 신청이 열리지 않는다(회고가 있어야 열림).
+        const legacyClient = (params as any).retro === undefined && (params as any).class_feedback === undefined;
+        if (counselSubject && !legacyClient) {
+          const bad = (error: string) => new Response(JSON.stringify({ error }), { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+          const rv = validateRetro((params as any).retro); if (!rv.ok) return bad(rv.error);
+          const dErr = directionError(reflection); if (dErr) return bad(dErr);
+          const fv = validateClassFeedback((params as any).class_feedback); if (!fv.ok) return bad(fv.error);
+          retroValue = rv.value; feedbackValue = fv.value;
         }
         // 문항: 번호 1~60, 이유 하나, 메모 200자
         const clean = new Map<number, { reason: string | null; memo: string | null }>();
@@ -1267,9 +1296,25 @@ Deno.serve(async (req) => {
           student_submitted_at: new Date().toISOString(),
         };
         if (!(an as any)?.id) payload.status = 'draft';
+        if (counselSubject && !legacyClient) { payload.student_retro = retroValue; payload.retro_redo_requested_at = null; }
         const { error: upErr } = await supabase.from('exam_student_analyses').upsert(payload, { onConflict: 'result_id' });
         if (upErr) throw upErr;
+        if (counselSubject && !legacyClient) {
+          const { error: cfErr } = await supabase.from('exam_class_feedback').upsert({
+            result_id, student_id, base_subject: baseSubject((res as any).subject), exam_year: (res as any).exam_year, exam_period: cycleKeyOf(res as any)?.period ?? (res as any).exam_period,
+            answers: feedbackValue, updated_at: new Date().toISOString(),
+          }, { onConflict: 'result_id' });
+          if (cfErr) throw cfErr;
+        }
         result = { success: true, wrong_count: wrongNums.length };
+        break;
+      }
+
+      // EXAM-RETRO-COUNSEL-V1: 상담 신청 · 성적 올리기
+      case 'exam_counsel_slots': case 'book_exam_counsel': case 'cancel_exam_counsel': case 'exam_counsel_no_time': case 'school_grades': case 'save_school_grades': {
+        const out = await handleExamCounsel(action, supabase, student_id, params as Record<string, unknown>);
+        if (out.status !== 200) return new Response(JSON.stringify(out.body), { status: out.status, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+        result = out.body;
         break;
       }
 

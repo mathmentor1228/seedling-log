@@ -1,5 +1,13 @@
 // STUDENT-APP-V1: API helper for student app (uses edge function to bypass RLS)
 import { supabase } from '@/integrations/supabase/client';
+import type { ClassFeedback, GradeRow, GradeSystem, Retro } from '@/lib/examRetro';
+
+export type CounselSlot = { id: string; date: string; start: string; end: string; state: 'open' | 'full' | 'mine' };
+export type CounselState = {
+  cycle: { year: number; period: string } | null; eligible: boolean; needs_paper?: boolean; submitted: boolean; pending: number; redo: boolean; slots_open: boolean;
+  booking: { id: string; slot_id: string; topics: string[]; topic_note: string | null; date: string; start: string; end: string; can_change: boolean } | null;
+  no_time: string | null;
+};
 
 const STORAGE_KEY = 'student_session';
 
@@ -52,6 +60,8 @@ export async function studentApiCall<T = any>(
 
     if (error) {
       console.error('studentApiCall error:', error);
+      // 서버가 이유를 적어 보낸 경우(예: "방금 마감됐어요")에는 그 문구를 그대로 보여 준다
+      try { const body = await (error as any).context?.json?.(); if (body?.error) return { data: null, error: String(body.error) }; } catch { /* 본문 없음 */ }
       return { data: null, error: error.message };
     }
 
@@ -106,6 +116,7 @@ export const studentApi = {
     hide_exam_schedule?: boolean;
     /** EXAM-SELF-REVIEW-V1: 점수는 들어왔는데 셀프 피드백을 아직 안 낸 시험 수 */
     exam_self_review_pending?: number;
+    exam_counsel?: CounselState | null;
     pending_homework: any[];
     upcoming_classes: any[];
     vocab_schedules?: any[];
@@ -149,12 +160,33 @@ export const studentApi = {
       items: Array<{ item_number: number; reason: string | null; memo: string | null; source: 'student' | 'teacher' }>;
       total_items: number | null; student_reflection: string | null; student_submitted_at: string | null; counseled_at: string | null;
       published_at: string | null; final_text: string | null; academy_action_text: string | null; locked: boolean;
+      counsel_subject?: boolean; retro?: Partial<Retro> | null; class_feedback?: Partial<ClassFeedback> | null; redo_requested?: boolean;
     }>;
+    counsel?: CounselState;
     tags: Array<{ subject: string; code: string; label: string; sort_order: number }>;
   }>('exam_self_reviews'),
 
-  submitExamSelfReview: (params: { result_id: string; items: Array<{ item_number: number; reason: string | null; memo?: string | null }>; reflection: string; total_items?: number | null }) =>
+  submitExamSelfReview: (params: { result_id: string; items: Array<{ item_number: number; reason: string | null; memo?: string | null }>; reflection: string; total_items?: number | null; retro?: Partial<Retro>; class_feedback?: Partial<ClassFeedback> }) =>
     studentApiCall<{ success: boolean; wrong_count: number }>('submit_exam_self_review', params),
+
+  // EXAM-RETRO-COUNSEL-V1 (요청 #42): 1:1 상담 신청 · 성적 올리기
+  getExamCounselSlots: () => studentApiCall<CounselState & { slots: CounselSlot[] }>('exam_counsel_slots'),
+  bookExamCounsel: (params: { slot_id: string; topics: string[]; topic_note: string | null }) => studentApiCall<{ success: boolean; changed: boolean }>('book_exam_counsel', params),
+  cancelExamCounsel: () => studentApiCall<{ success: boolean }>('cancel_exam_counsel'),
+  saveExamCounselNoTime: (note: string) => studentApiCall<{ success: boolean }>('exam_counsel_no_time', { note }),
+  getSchoolGrades: () => studentApiCall<{ grades: Array<GradeRow & { grade_system: GradeSystem; source: string }>; desired_track: string | null; upload_count: number; grade_system: GradeSystem; school_level: string | null; grade_year: number | null }>('school_grades'),
+  saveSchoolGrades: (params: { rows: GradeRow[]; grade_system: GradeSystem; source: 'photo' | 'manual'; desired_track: string | null }) => studentApiCall<{ success: boolean; count: number }>('save_school_grades', params),
+  /** 성적표 사진·PDF를 올린다. 사진이면 읽은 표(rows)를 돌려주고, 읽지 못하면 rows 가 null 이다(원본은 저장됨). */
+  uploadGradeSheet: async (params: { content: string; content_type: string; grade_system: GradeSystem }): Promise<{ data: { saved: boolean; rows: GradeRow[] | null; reason: string | null } | null; error: string | null }> => {
+    const session = getStudentSession();
+    if (!session) return { data: null, error: 'No session' };
+    const { data, error } = await supabase.functions.invoke('student-grade-sheet', { body: { student_id: session.id, student_token: session.token, ...params } });
+    if (error) {
+      try { const body = await (error as any).context?.json?.(); if (body?.error) return { data: null, error: String(body.error) }; } catch { /* 본문 없음 */ }
+      return { data: null, error: '올리지 못했어요. 다시 시도해 주세요' };
+    }
+    return { data, error: null };
+  },
 
   getExamReviews: (examYear?: number | null) => studentApiCall<{
     reviews: any[];

@@ -303,6 +303,46 @@ export type Database = {
           },
         ]
       }
+      admission_reference: {
+        Row: {
+          admission_type: string | null
+          created_at: string
+          cut_high: number | null
+          cut_low: number | null
+          grade_system: string
+          id: string
+          major_track: string | null
+          source_note: string | null
+          university: string
+          year: number
+        }
+        ComputedFields: never
+        Insert: {
+          admission_type?: string | null
+          created_at?: string
+          cut_high?: number | null
+          cut_low?: number | null
+          grade_system?: string
+          id?: string
+          major_track?: string | null
+          source_note?: string | null
+          university: string
+          year: number
+        }
+        Update: {
+          admission_type?: string | null
+          created_at?: string
+          cut_high?: number | null
+          cut_low?: number | null
+          grade_system?: string
+          id?: string
+          major_track?: string | null
+          source_note?: string | null
+          university?: string
+          year?: number
+        }
+        Relationships: []
+      }
       assistant_tasks: {
         Row: {
           assignee: string
@@ -1584,6 +1624,189 @@ export type Database = {
           },
         ]
       }
+      exam_class_feedback: {
+        Row: {
+          answers: NonNullable<Json>
+          base_subject: string
+          created_at: string
+          exam_period: string | null
+          exam_year: number | null
+          id: string
+          result_id: string
+          student_id: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          answers: NonNullable<Json>
+          base_subject: string
+          created_at?: string
+          exam_period?: string | null
+          exam_year?: number | null
+          id?: string
+          result_id: string
+          student_id: string
+          updated_at?: string
+        }
+        Update: {
+          answers?: NonNullable<Json>
+          base_subject?: string
+          created_at?: string
+          exam_period?: string | null
+          exam_year?: number | null
+          id?: string
+          result_id?: string
+          student_id?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "exam_class_feedback_result_id_fkey"
+            columns: ["result_id"]
+            isOneToOne: true
+            referencedRelation: "student_exam_results"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "exam_class_feedback_student_id_fkey"
+            columns: ["student_id"]
+            isOneToOne: false
+            referencedRelation: "students"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      exam_counsel_bookings: {
+        Row: {
+          booked_by: string | null
+          cancelled_at: string | null
+          created_at: string
+          id: string
+          slot_id: string
+          student_id: string
+          subject: string | null
+          topic_note: string | null
+          topics: string[]
+        }
+        ComputedFields: never
+        Insert: {
+          booked_by?: string | null
+          cancelled_at?: string | null
+          created_at?: string
+          id?: string
+          slot_id: string
+          student_id: string
+          subject?: string | null
+          topic_note?: string | null
+          topics?: string[]
+        }
+        Update: {
+          booked_by?: string | null
+          cancelled_at?: string | null
+          created_at?: string
+          id?: string
+          slot_id?: string
+          student_id?: string
+          subject?: string | null
+          topic_note?: string | null
+          topics?: string[]
+        }
+        Relationships: [
+          {
+            foreignKeyName: "exam_counsel_bookings_slot_id_fkey"
+            columns: ["slot_id"]
+            isOneToOne: false
+            referencedRelation: "exam_counsel_slots"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "exam_counsel_bookings_student_id_fkey"
+            columns: ["student_id"]
+            isOneToOne: false
+            referencedRelation: "students"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      exam_counsel_no_time: {
+        Row: {
+          created_at: string
+          exam_period: string
+          exam_year: number
+          id: string
+          note: string
+          student_id: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          exam_period: string
+          exam_year: number
+          id?: string
+          note: string
+          student_id: string
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          exam_period?: string
+          exam_year?: number
+          id?: string
+          note?: string
+          student_id?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "exam_counsel_no_time_student_id_fkey"
+            columns: ["student_id"]
+            isOneToOne: false
+            referencedRelation: "students"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      exam_counsel_slots: {
+        Row: {
+          created_at: string
+          created_by: string | null
+          end_time: string
+          exam_period: string
+          exam_year: number
+          id: string
+          is_open: boolean
+          slot_date: string
+          start_time: string
+          teacher_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          created_by?: string | null
+          end_time: string
+          exam_period: string
+          exam_year: number
+          id?: string
+          is_open?: boolean
+          slot_date: string
+          start_time: string
+          teacher_id: string
+        }
+        Update: {
+          created_at?: string
+          created_by?: string | null
+          end_time?: string
+          exam_period?: string
+          exam_year?: number
+          id?: string
+          is_open?: boolean
+          slot_date?: string
+          start_time?: string
+          teacher_id?: string
+        }
+        Relationships: []
+      }
       exam_cycle_participants: {
         Row: {
           created_at: string
@@ -2472,9 +2695,11 @@ export type Database = {
           principal_confirmed_by: string | null
           published_at: string | null
           result_id: string
+          retro_redo_requested_at: string | null
           status: string
           student_id: string
           student_reflection: string | null
+          student_retro: Json | null
           student_submitted_at: string | null
           subject: string
           teacher_confirmed_at: string | null
@@ -2501,9 +2726,11 @@ export type Database = {
           principal_confirmed_by?: string | null
           published_at?: string | null
           result_id: string
+          retro_redo_requested_at?: string | null
           status?: string
           student_id: string
           student_reflection?: string | null
+          student_retro?: Json | null
           student_submitted_at?: string | null
           subject: string
           teacher_confirmed_at?: string | null
@@ -2529,9 +2756,11 @@ export type Database = {
           principal_confirmed_by?: string | null
           published_at?: string | null
           result_id?: string
+          retro_redo_requested_at?: string | null
           status?: string
           student_id?: string
           student_reflection?: string | null
+          student_retro?: Json | null
           student_submitted_at?: string | null
           subject?: string
           teacher_confirmed_at?: string | null
@@ -6737,6 +6966,39 @@ export type Database = {
           },
         ]
       }
+      student_admission_profiles: {
+        Row: {
+          admission_note: string | null
+          admission_note_generated_at: string | null
+          desired_track: string | null
+          student_id: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          admission_note?: string | null
+          admission_note_generated_at?: string | null
+          desired_track?: string | null
+          student_id: string
+          updated_at?: string
+        }
+        Update: {
+          admission_note?: string | null
+          admission_note_generated_at?: string | null
+          desired_track?: string | null
+          student_id?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "student_admission_profiles_student_id_fkey"
+            columns: ["student_id"]
+            isOneToOne: true
+            referencedRelation: "students"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       student_book_progress: {
         Row: {
           book_role: string
@@ -7243,6 +7505,42 @@ export type Database = {
           },
         ]
       }
+      student_grade_uploads: {
+        Row: {
+          content_type: string | null
+          created_at: string
+          file_path: string
+          id: string
+          parsed: Json | null
+          student_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          content_type?: string | null
+          created_at?: string
+          file_path: string
+          id?: string
+          parsed?: Json | null
+          student_id: string
+        }
+        Update: {
+          content_type?: string | null
+          created_at?: string
+          file_path?: string
+          id?: string
+          parsed?: Json | null
+          student_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "student_grade_uploads_student_id_fkey"
+            columns: ["student_id"]
+            isOneToOne: false
+            referencedRelation: "students"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       student_group_members: {
         Row: {
           created_at: string
@@ -7449,6 +7747,57 @@ export type Database = {
           },
           {
             foreignKeyName: "student_point_history_student_id_fkey"
+            columns: ["student_id"]
+            isOneToOne: false
+            referencedRelation: "students"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      student_school_grades: {
+        Row: {
+          confirmed_at: string | null
+          created_at: string
+          credits: number | null
+          grade: string
+          grade_system: string
+          id: string
+          school_year: number
+          semester: number
+          source: string
+          student_id: string
+          subject: string
+        }
+        ComputedFields: never
+        Insert: {
+          confirmed_at?: string | null
+          created_at?: string
+          credits?: number | null
+          grade: string
+          grade_system: string
+          id?: string
+          school_year: number
+          semester: number
+          source?: string
+          student_id: string
+          subject: string
+        }
+        Update: {
+          confirmed_at?: string | null
+          created_at?: string
+          credits?: number | null
+          grade?: string
+          grade_system?: string
+          id?: string
+          school_year?: number
+          semester?: number
+          source?: string
+          student_id?: string
+          subject?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "student_school_grades_student_id_fkey"
             columns: ["student_id"]
             isOneToOne: false
             referencedRelation: "students"
@@ -9936,6 +10285,15 @@ export type Database = {
       }
       dq_base36: { Args: { n: number }; Returns: string }
       dq_sign: { Args: { k: string }; Returns: string }
+      exam_class_feedback_summary: {
+        Args: { p_period: string; p_year: number }
+        Returns: {
+          answers: Json
+          base_subject: string
+          teacher_id: string
+          teacher_name: string
+        }[]
+      }
       format_student_grade_label: {
         Args: { _grade_year: number; _school_level: string }
         Returns: string
