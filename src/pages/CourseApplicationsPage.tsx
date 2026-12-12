@@ -4,25 +4,26 @@ import { useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { format } from 'date-fns';
 import { toast } from 'sonner';
-import { ChevronDown, ChevronRight, Download, Link2, RefreshCw, Search, Unlink } from 'lucide-react';
+import { ChevronDown, ChevronRight, Download, RefreshCw, Search } from 'lucide-react';
 import { ProtectedRoute } from '@/components/ProtectedRoute';
 import { supabase } from '@/integrations/supabase/client';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
-import { Textarea } from '@/components/ui/textarea';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { CourseApplicationDetail as Detail, type StudentRow } from '@/components/courseApplications/CourseApplicationDetail';
+import { CourseRosterView } from '@/components/courseApplications/CourseRosterView';
 import { NEW_COURSE_APPLICATIONS_KEY } from '@/hooks/useNewCourseApplications';
 import {
   COURSE_GRADES, COURSE_STATUSES, REGULAR_SUBJECTS, SUBJECT_FILTERS, applicationsToCsv, duplicateNames,
-  filterApplications, isDuplicate, regularLabel, sameStudentName, summarizeApplications,
+  filterApplications, isDuplicate, regularLabel, summarizeApplications,
   type CourseApplication, type CourseStatus,
 } from '@/lib/courseApplications';
+import { buildRoster, homonymNames, rosterApplications, rosterToCsv, studentRosterRows } from '@/lib/courseRoster';
 
-type StudentRow = { id: string; name: string; school: string | null; grade: string | null; enrollment_status: string | null };
 
 const LIST_KEY = ['course-applications', 'list'] as const;
 const ALL = 'all';
@@ -52,72 +53,6 @@ function Stat({ label, value }: { label: string; value: number }) {
     <div className="rounded-md border border-border bg-card/60 px-3 py-2">
       <div className="text-xs text-muted-foreground">{label}</div>
       <div className="text-lg font-semibold tabular-nums">{value}<span className="ml-0.5 text-xs font-normal text-muted-foreground">명</span></div>
-    </div>
-  );
-}
-
-function Detail({ app, students, onPatch, saving }: {
-  app: CourseApplication; students: StudentRow[];
-  onPatch: (patch: Partial<CourseApplication>, done: string) => void; saving: boolean;
-}) {
-  const [note, setNote] = useState(app.admin_note || '');
-  const [linking, setLinking] = useState(false);
-  const [q, setQ] = useState('');
-  const linked = students.find((s) => s.id === app.student_id);
-  const candidates = useMemo(() => {
-    const same = students.filter((s) => sameStudentName(app.student_name, s.name));
-    const query = q.replace(/\s+/g, '');
-    const others = query ? students.filter((s) => !same.includes(s) && s.name.replace(/\s+/g, '').includes(query)).slice(0, 12) : [];
-    return { same, others };
-  }, [students, app.student_name, q]);
-
-  const studentButton = (s: StudentRow, same: boolean) => (
-    <Button key={s.id} size="sm" variant={same ? 'default' : 'outline'} disabled={saving}
-      onClick={() => { onPatch({ student_id: s.id }, `${s.name} 학생과 연결했어요`); setLinking(false); }}>
-      {s.name}<span className="ml-1 text-xs opacity-70">{[s.school, s.grade, s.enrollment_status].filter(Boolean).join(' · ')}</span>
-    </Button>
-  );
-
-  return (
-    <div className="grid gap-4 p-4 md:grid-cols-2">
-      <div className="space-y-2">
-        <div className="text-xs font-medium text-muted-foreground">신청 내용 전문</div>
-        <pre className="max-h-80 overflow-auto whitespace-pre-wrap rounded-md border border-border bg-background/60 p-3 text-sm font-sans">{app.summary_text}</pre>
-        <div className="text-xs text-muted-foreground">
-          신청자 {app.applicant || '미기재'} · 형제 할인 {app.sibling ? '체크' : '없음'} · 특강비 합계 {won(app.special_total)}
-        </div>
-      </div>
-      <div className="space-y-3">
-        <div className="space-y-1.5">
-          <label htmlFor={`note-${app.id}`} className="text-xs font-medium text-muted-foreground">원장 메모</label>
-          <Textarea id={`note-${app.id}`} value={note} onChange={(e) => setNote(e.target.value)} rows={3} maxLength={2000} placeholder="통화 내용, 확인할 점 등을 적어 두세요" />
-          <Button size="sm" variant="outline" disabled={saving || note === (app.admin_note || '')}
-            onClick={() => onPatch({ admin_note: note.trim() || null }, '메모를 저장했어요')}>메모 저장</Button>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          {app.status !== '확인' && <Button size="sm" disabled={saving} onClick={() => onPatch({ status: '확인' }, '확인으로 바꿨어요')}>확인으로 바꾸기</Button>}
-          {app.status !== '취소' && <Button size="sm" variant="outline" disabled={saving} onClick={() => onPatch({ status: '취소' }, '취소로 바꿨어요')}>취소로 바꾸기</Button>}
-          {app.status !== '접수' && <Button size="sm" variant="ghost" disabled={saving} onClick={() => onPatch({ status: '접수' }, '접수로 되돌렸어요')}>접수로 되돌리기</Button>}
-          <Button size="sm" variant="outline" className="gap-1" onClick={() => setLinking((v) => !v)}><Link2 className="h-3.5 w-3.5" />재원생과 연결</Button>
-        </div>
-        {linked && (
-          <div className="flex items-center gap-2 text-sm">
-            <Badge variant="outline">연결됨</Badge>
-            <span>{linked.name} <span className="text-muted-foreground">{[linked.school, linked.grade, linked.enrollment_status].filter(Boolean).join(' · ')}</span></span>
-            <Button size="sm" variant="ghost" className="h-7 gap-1 px-2" disabled={saving} onClick={() => onPatch({ student_id: null }, '연결을 풀었어요')}><Unlink className="h-3.5 w-3.5" />연결 풀기</Button>
-          </div>
-        )}
-        {linking && (
-          <div className="space-y-2 rounded-md border border-border p-3">
-            <div className="text-xs text-muted-foreground">이름이 같은 재원생</div>
-            <div className="flex flex-wrap gap-2">
-              {candidates.same.length ? candidates.same.map((s) => studentButton(s, true)) : <span className="text-sm text-muted-foreground">이름이 같은 재원생이 없어요.</span>}
-            </div>
-            <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="다른 이름으로 찾기" aria-label="재원생 이름으로 찾기" className="h-8" />
-            {candidates.others.length > 0 && <div className="flex flex-wrap gap-2">{candidates.others.map((s) => studentButton(s, false))}</div>}
-          </div>
-        )}
-      </div>
     </div>
   );
 }
@@ -168,6 +103,13 @@ function CourseApplications() {
   const summary = useMemo(() => summarizeApplications(all), [all]);
   const dups = useMemo(() => duplicateNames(all), [all]);
   const rows = useMemo(() => filterApplications(all, filters), [all, filters.grade, filters.subject, filters.status, filters.q]);
+  const view = params.get('view') === 'roster' ? 'roster' : 'list';
+  // 수업별 명단: 학년 거르기와 이름 검색만 같이 쓴다
+  const rosterSource = useMemo(() => filterApplications(all, { grade: filters.grade, q: filters.q }), [all, filters.grade, filters.q]);
+  const rosterGrades = useMemo(() => buildRoster(rosterSource), [rosterSource]);
+  const rosterRows = useMemo(() => studentRosterRows(rosterSource), [rosterSource]);
+  const homonyms = useMemo(() => homonymNames(rosterApplications(all)), [all]);
+  const stamp = () => format(new Date(), 'yyyyMMdd_HHmm');
   const studentName = (id: string | null) => (students.data || []).find((s) => s.id === id)?.name || '';
 
   return (
@@ -181,10 +123,17 @@ function CourseApplications() {
           <Button variant="outline" size="sm" className="gap-1.5" onClick={() => { apps.refetch(); queryClient.invalidateQueries({ queryKey: NEW_COURSE_APPLICATIONS_KEY }); }}>
             <RefreshCw className="h-4 w-4" />새로고침
           </Button>
-          <Button size="sm" className="gap-1.5" disabled={!rows.length}
-            onClick={() => downloadCsv(applicationsToCsv(rows, { formatDate: (iso) => format(new Date(iso), 'yyyy-MM-dd HH:mm'), studentName }), `수강신청_${format(new Date(), 'yyyyMMdd_HHmm')}.csv`)}>
-            <Download className="h-4 w-4" />엑셀로 내려받기
-          </Button>
+          {view === 'roster' ? (
+            <Button size="sm" className="gap-1.5" disabled={!rosterGrades.length}
+              onClick={() => downloadCsv(rosterToCsv(rosterGrades, (iso) => format(new Date(iso), 'yyyy-MM-dd HH:mm')), `수강신청_수업별명단_${stamp()}.csv`)}>
+              <Download className="h-4 w-4" />명단 엑셀로 내려받기
+            </Button>
+          ) : (
+            <Button size="sm" className="gap-1.5" disabled={!rows.length}
+              onClick={() => downloadCsv(applicationsToCsv(rows, { formatDate: (iso) => format(new Date(iso), 'yyyy-MM-dd HH:mm'), studentName }), `수강신청_${stamp()}.csv`)}>
+              <Download className="h-4 w-4" />엑셀로 내려받기
+            </Button>
+          )}
         </div>
       </div>
 
@@ -207,12 +156,22 @@ function CourseApplications() {
         </CardContent>
       </Card>
 
+      <div role="tablist" aria-label="보기 전환" className="inline-flex rounded-md border border-border bg-card/60 p-1">
+        {([['list', '신청서'], ['roster', '수업별 명단']] as const).map(([key, label]) => (
+          <button key={key} type="button" role="tab" aria-selected={view === key}
+            onClick={() => { setOpenId(null); setFilter('view', key === 'roster' ? 'roster' : ''); }}
+            className={`rounded px-3 py-1.5 text-sm transition-colors ${view === key ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:text-foreground'}`}>
+            {label}
+          </button>
+        ))}
+      </div>
+
       <div className="flex flex-wrap items-center gap-2">
         <div className="relative">
           <Search className="pointer-events-none absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
           <Input value={filters.q} onChange={(e) => setFilter('q', e.target.value)} placeholder="이름 검색" aria-label="이름 검색" className="w-44 pl-8" />
         </div>
-        {([['grade', '학년', COURSE_GRADES], ['subject', '과목', SUBJECT_FILTERS], ['status', '상태', COURSE_STATUSES]] as const).map(([key, label, options]) => (
+        {([['grade', '학년', COURSE_GRADES], ['subject', '과목', SUBJECT_FILTERS], ['status', '상태', COURSE_STATUSES]] as const).filter(([key]) => view === 'list' || key === 'grade').map(([key, label, options]) => (
           <Select key={key} value={filters[key] || ALL} onValueChange={(v) => setFilter(key, v)}>
             <SelectTrigger className="w-32" aria-label={`${label} 거르기`}><SelectValue /></SelectTrigger>
             <SelectContent>
@@ -221,16 +180,17 @@ function CourseApplications() {
             </SelectContent>
           </Select>
         ))}
-        <span className="text-sm text-muted-foreground">{rows.length}건</span>
+        <span className="text-sm text-muted-foreground">{view === 'roster' ? `${rosterRows.length}명` : `${rows.length}건`}</span>
       </div>
 
+      {(view === 'list' || apps.isLoading || apps.isError) && (
       <Card>
         <CardContent className="p-0">
           {apps.isLoading ? (
             <div className="space-y-2 p-4">{[0, 1, 2].map((i) => <Skeleton key={i} className="h-10 w-full" />)}</div>
           ) : apps.isError ? (
             <div className="p-6 text-sm text-destructive">신청 목록을 불러오지 못했어요. 새로고침을 눌러 주세요.</div>
-          ) : rows.length === 0 ? (
+          ) : view === 'roster' ? null : rows.length === 0 ? (
             <div className="p-8 text-center text-sm text-muted-foreground">{all.length ? '조건에 맞는 신청이 없어요.' : '아직 접수된 신청이 없어요.'}</div>
           ) : (
             <Table>
@@ -283,6 +243,12 @@ function CourseApplications() {
           )}
         </CardContent>
       </Card>
+      )}
+
+      {view === 'roster' && !apps.isLoading && !apps.isError && (
+        <CourseRosterView grades={rosterGrades} rows={rosterRows} homonyms={homonyms} students={students.data || []} saving={patch.isPending}
+          onPatch={(id, p, done) => patch.mutate({ id, patch: p, done })} />
+      )}
     </div>
   );
 }

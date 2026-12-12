@@ -108,6 +108,14 @@ export function sameStudentName(applicationName: string, studentName: string) {
   return nameKey(applicationName) === nameKey((studentName || '').replace(/_[A-Za-z0-9]+$/, ''));
 }
 
+/** 엑셀이 숫자로 읽어 앞자리 0을 떼지 않게, 하이픈 없는 휴대폰 번호는 하이픈을 넣어 내보낸다 */
+export function phoneForExport(phone: string): string {
+  const p = (phone || '').trim();
+  if (/^01\d{9}$/.test(p)) return `${p.slice(0, 3)}-${p.slice(3, 7)}-${p.slice(7)}`;
+  if (/^01\d{8}$/.test(p)) return `${p.slice(0, 3)}-${p.slice(3, 6)}-${p.slice(6)}`;
+  return p;
+}
+
 // 엑셀이 수식으로 읽지 않게 막고, 쉼표·따옴표·줄바꿈을 감싼다.
 function csvCell(value: unknown): string {
   let s = value === null || value === undefined ? '' : String(value);
@@ -121,7 +129,7 @@ export function applicationsToCsv(
 ): string {
   const header = ['접수 시각', '학년', '이름', '연락처', '신청자', '정규 수업', '특강', '러닝메이트', '형제 할인', '한 달 수강료', '특강비 합계', '상태', '메모', '연결한 재원생'];
   const rows = apps.map((a) => [
-    opts.formatDate(a.created_at), a.grade, a.student_name, a.phone, a.applicant || '',
+    opts.formatDate(a.created_at), a.grade, a.student_name, phoneForExport(a.phone), a.applicant || '',
     asList<RegularItem>(a.regular).map(regularLabel).join(' / '),
     asList<SpecialItem>(a.special).map((s) => s.name).join(' / '),
     a.running_mate ? '신청' : '', a.sibling ? '예' : '',
