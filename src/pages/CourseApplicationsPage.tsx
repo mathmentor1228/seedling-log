@@ -18,11 +18,12 @@ import { CourseApplicationDetail as Detail, type StudentRow } from '@/components
 import { CourseRosterView } from '@/components/courseApplications/CourseRosterView';
 import { NEW_COURSE_APPLICATIONS_KEY } from '@/hooks/useNewCourseApplications';
 import {
-  COURSE_GRADES, COURSE_STATUSES, REGULAR_SUBJECTS, SUBJECT_FILTERS, applicationsToCsv, duplicateNames,
-  filterApplications, isDuplicate, regularLabel, summarizeApplications,
+  COURSE_GRADES, COURSE_STATUSES, REGULAR_SUBJECTS, SUBJECT_FILTERS, applicationsToCsv,
+  filterApplications, regularLabel, summarizeApplications,
   type CourseApplication, type CourseStatus,
 } from '@/lib/courseApplications';
-import { buildRoster, homonymNames, rosterApplications, rosterToCsv, studentRosterRows } from '@/lib/courseRoster';
+import { resolveApplications } from '@/lib/courseGroups';
+import { buildRoster, rosterToCsv, studentRosterRows } from '@/lib/courseRoster';
 
 
 const LIST_KEY = ['course-applications', 'list'] as const;
@@ -100,15 +101,16 @@ function CourseApplications() {
   });
 
   const all = apps.data || [];
-  const summary = useMemo(() => summarizeApplications(all), [all]);
-  const dups = useMemo(() => duplicateNames(all), [all]);
+  // 기준 신청은 학년 거르기 전에, 전체 신청에서 고른다
+  const resolved = useMemo(() => resolveApplications(all), [all]);
+  const summary = useMemo(() => summarizeApplications(resolved.basis), [resolved]);
+  const checkCount = useMemo(() => [...resolved.info.values()].filter((i) => i.needsIdentityCheck).length, [resolved]);
   const rows = useMemo(() => filterApplications(all, filters), [all, filters.grade, filters.subject, filters.status, filters.q]);
   const view = params.get('view') === 'roster' ? 'roster' : 'list';
-  // 수업별 명단: 학년 거르기와 이름 검색만 같이 쓴다
-  const rosterSource = useMemo(() => filterApplications(all, { grade: filters.grade, q: filters.q }), [all, filters.grade, filters.q]);
+  // 수업별 명단: 기준 신청에 학년 거르기와 이름 검색만 같이 쓴다
+  const rosterSource = useMemo(() => filterApplications(resolved.basis, { grade: filters.grade, q: filters.q }), [resolved, filters.grade, filters.q]);
   const rosterGrades = useMemo(() => buildRoster(rosterSource), [rosterSource]);
   const rosterRows = useMemo(() => studentRosterRows(rosterSource), [rosterSource]);
-  const homonyms = useMemo(() => homonymNames(rosterApplications(all)), [all]);
   const stamp = () => format(new Date(), 'yyyyMMdd_HHmm');
   const studentName = (id: string | null) => (students.data || []).find((s) => s.id === id)?.name || '';
 
@@ -139,7 +141,11 @@ function CourseApplications() {
 
       <Card>
         <CardContent className="space-y-3 p-4">
-          <div className="text-xs text-muted-foreground">취소한 신청 {summary.cancelled}건은 아래 숫자에서 뺐어요.</div>
+          <div className="space-y-0.5 text-xs text-muted-foreground" data-testid="course-summary-note">
+            <div>취소한 신청 {resolved.cancelled}건은 아래 숫자에서 뺐어요.</div>
+            <div>같은 재원생으로 연결된 신청은 학부모 신청(없으면 가장 늦은 신청) 한 건만 셌어요.{resolved.superseded > 0 && ` 집계에서 빠진 원본 ${resolved.superseded}건은 목록에 그대로 있어요.`}</div>
+            {checkCount > 0 && <div className="text-amber-300">이름이 같은데 같은 학생인지 확인되지 않은 신청이 {checkCount}건 있어요. 합치지 않고 각각 셌어요.</div>}
+          </div>
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
             <Stat label="전체" value={summary.total} />
             {COURSE_GRADES.map((g) => <Stat key={g} label={g} value={summary.byGrade[g] || 0} />)}
@@ -205,6 +211,7 @@ function CourseApplications() {
               <TableBody>
                 {rows.map((app) => {
                   const open = openId === app.id;
+                  const info = resolved.info.get(app.id);
                   return (
                     <Fragment key={app.id}>
                       <TableRow className="cursor-pointer" onClick={() => setOpenId(open ? null : app.id)} data-testid={`course-app-${app.id}`}>
@@ -217,8 +224,12 @@ function CourseApplications() {
                         <TableCell className="whitespace-nowrap">{app.grade}</TableCell>
                         <TableCell className="whitespace-nowrap font-medium">
                           {app.student_name}
-                          {isDuplicate(app, dups) && <Badge variant="outline" className="ml-1.5 border-amber-500/40 text-amber-300">중복 신청</Badge>}
+                          {app.applicant && <span className="ml-1.5 text-xs font-normal text-muted-foreground">{app.applicant}</span>}
                           {app.student_id && <Badge variant="outline" className="ml-1.5">재원생</Badge>}
+                          {info?.needsIdentityCheck && <Badge variant="outline" className="ml-1.5 border-amber-500/40 text-amber-300">동일인 확인 필요</Badge>}
+                          {info?.role === 'basis' && info.groupSize > 1 && <Badge variant="outline" className="ml-1.5 border-primary/40 text-primary">집계 기준</Badge>}
+                          {info?.role === 'superseded' && <Badge variant="outline" className="ml-1.5 text-muted-foreground">원본 보존 · 집계 제외</Badge>}
+                          {info?.diff && <Badge variant="outline" className="ml-1.5 border-amber-500/40 text-amber-300">학생 신청과 다름</Badge>}
                         </TableCell>
                         <TableCell className="whitespace-nowrap tabular-nums">{app.phone}</TableCell>
                         <TableCell>{list<any>(app.regular).map(regularLabel).join(', ') || '-'}</TableCell>
@@ -230,7 +241,7 @@ function CourseApplications() {
                       {open && (
                         <TableRow className="hover:bg-transparent">
                           <TableCell colSpan={10} className="bg-muted/20 p-0">
-                            <Detail key={app.id + (app.admin_note || '')} app={app} students={students.data || []} saving={patch.isPending}
+                            <Detail key={app.id + (app.admin_note || '')} app={app} info={info} students={students.data || []} saving={patch.isPending}
                               onPatch={(p, done) => patch.mutate({ id: app.id, patch: p, done })} />
                           </TableCell>
                         </TableRow>
@@ -246,7 +257,7 @@ function CourseApplications() {
       )}
 
       {view === 'roster' && !apps.isLoading && !apps.isError && (
-        <CourseRosterView grades={rosterGrades} rows={rosterRows} homonyms={homonyms} students={students.data || []} saving={patch.isPending}
+        <CourseRosterView grades={rosterGrades} rows={rosterRows} info={resolved.info} students={students.data || []} saving={patch.isPending}
           onPatch={(id, p, done) => patch.mutate({ id, patch: p, done })} />
       )}
     </div>

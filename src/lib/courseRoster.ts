@@ -1,40 +1,18 @@
 // COURSE-APPLY-ROSTER-V1: 수강신청을 "수업별 명단"과 "아이별 표"로 다시 묶는 규칙 (읽기 전용 계산).
 import {
-  COURSE_GRADES, REGULAR_SUBJECTS, digitsOnly, phoneForExport, regularSubject,
+  COURSE_GRADES, REGULAR_SUBJECTS, phoneForExport, regularSubject,
   type CourseApplication, type RegularItem, type SpecialItem,
 } from './courseApplications';
+import { basisApplications } from './courseGroups';
 
 export const RUNNING_MATE_CLASS = '겨울 러닝메이트';
 
 const asList = <T,>(v: unknown): T[] => (Array.isArray(v) ? (v as T[]) : []);
-const nameKey = (name: string) => (name || '').replace(/\s+/g, '');
 const ko = (a: string, b: string) => a.localeCompare(b, 'ko');
-const personKey = (a: Pick<CourseApplication, 'student_name' | 'phone'>) => `${nameKey(a.student_name)}|${digitsOnly(a.phone)}`;
 
-/** 명단 대상: 취소를 빼고, 같은 이름·연락처는 가장 늦게 접수한 신청만 남긴다 */
+/** 명단 대상: 취소를 빼고, 같은 재원생으로 확인된 신청은 기준 신청(학부모 우선) 한 건만. 이름·연락처만 같으면 합치지 않는다 */
 export function rosterApplications(apps: CourseApplication[]): CourseApplication[] {
-  const latest = new Map<string, CourseApplication>();
-  for (const app of apps) {
-    if (app.status === '취소') continue;
-    const prev = latest.get(personKey(app));
-    if (!prev || new Date(app.created_at).getTime() > new Date(prev.created_at).getTime()) latest.set(personKey(app), app);
-  }
-  return [...latest.values()];
-}
-
-/** 이름은 같은데 연락처가 다른 신청이 있는 이름 (동명이인 확인 표시용) */
-export function homonymNames(roster: Pick<CourseApplication, 'student_name' | 'phone'>[]): Set<string> {
-  const phones = new Map<string, Set<string>>();
-  for (const a of roster) {
-    const k = nameKey(a.student_name);
-    if (!phones.has(k)) phones.set(k, new Set());
-    phones.get(k)!.add(digitsOnly(a.phone));
-  }
-  return new Set([...phones].filter(([, set]) => set.size >= 2).map(([k]) => k));
-}
-
-export function isHomonym(app: Pick<CourseApplication, 'student_name'>, homonyms: Set<string>) {
-  return homonyms.has(nameKey(app.student_name));
+  return basisApplications(apps);
 }
 
 export type RosterClass = {

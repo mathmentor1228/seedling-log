@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  applicationsToCsv, duplicateNames, filterApplications, isDuplicate, isWithinDedupeWindow, regularSubject,
+  applicationsToCsv, filterApplications, findResubmission, isWithinDedupeWindow, regularSubject,
   samePhone, sameStudentName, summarizeApplications, validateCourseApplication, type CourseApplication,
 } from './courseApplications';
 
@@ -52,15 +52,50 @@ describe('수강신청 접수 검사', () => {
   });
 });
 
-describe('10분 안 다시 접수', () => {
+describe('10분 안 다시 접수 (원본은 덮어쓰지 않는다)', () => {
   const now = new Date('2026-12-12T05:10:00Z');
-  it('10분 안이면 앞 신청을 바꾸고, 그보다 뒤면 새 줄', () => {
+  const parsed = validateCourseApplication(valid);
+  const data = parsed.ok ? parsed.data : (null as never);
+  const stored = (over: Record<string, unknown> = {}) => ({ ...data, id: 'p1', created_at: '2026-12-12T05:05:00Z', status: '접수', season: '2027-winter', ...over }) as any;
+
+  it('10분 안인지 판단한다', () => {
     expect(isWithinDedupeWindow('2026-12-12T05:00:00Z', now)).toBe(true);
     expect(isWithinDedupeWindow('2026-12-12T04:59:59Z', now)).toBe(false);
   });
   it('하이픈이 달라도 같은 연락처로 본다', () => {
     expect(samePhone('010-1234-5678', '01012345678')).toBe(true);
     expect(samePhone('010-1234-5678', '010-1234-5679')).toBe(false);
+  });
+  it('내용까지 완전히 같은 신청을 10분 안에 다시 보내면 앞 접수 번호를 돌려준다 (새 줄 없음)', () => {
+    expect(findResubmission([stored()], data, now)?.id).toBe('p1');
+    expect(findResubmission([stored({ phone: '01012345678' })], data, now)?.id).toBe('p1');
+  });
+  it('10분이 지났으면 같은 내용이어도 새 원본이다', () => {
+    expect(findResubmission([stored({ created_at: '2026-12-12T04:59:00Z' })], data, now)).toBeNull();
+  });
+  it('신청자 역할이 다르면 새 원본이다 (학부모 신청 뒤 학생 신청)', () => {
+    expect(findResubmission([stored()], { ...data, applicant: '학생' }, now)).toBeNull();
+  });
+  it('특강·납부 방법·옵션·할인·금액·학년 가운데 하나라도 바뀌면 새 원본이다', () => {
+    const changes = [
+      { special: [] },
+      { summary_text: data.summary_text + '\n특강비 납부 방법: 분납' },
+      { regular: [{ ...data.regular[0], option: '대수' }] },
+      { sibling: true }, { running_mate: false }, { monthly_total: 440000 }, { special_total: 150000 }, { grade: '예비고3' as const },
+    ];
+    for (const c of changes) expect(findResubmission([stored()], { ...data, ...c }, now)).toBeNull();
+  });
+  it('취소한 신청은 같은 내용이어도 다시 쓰지 않는다', () => {
+    expect(findResubmission([stored({ status: '취소' })], data, now)).toBeNull();
+  });
+  it('가장 최근 신청과 비교한다: A → B로 바꾼 뒤 다시 A를 보내면 새 원본이다', () => {
+    const a = stored({ id: 'a', created_at: '2026-12-12T05:03:00Z' });
+    const b = stored({ id: 'b', created_at: '2026-12-12T05:06:00Z', special: [] });
+    expect(findResubmission([a, b], data, now)).toBeNull();
+    expect(findResubmission([a, b], { ...data, special: [] }, now)?.id).toBe('b');
+  });
+  it('다른 시즌 신청은 다시 쓰지 않는다', () => {
+    expect(findResubmission([stored({ season: '2026-winter' })], data, now)).toBeNull();
   });
 });
 
@@ -79,13 +114,6 @@ describe('수강신청 현황 집계', () => {
     expect(s.bySubject).toEqual({ 수학: 1, 영어: 1, 국어: 1 });
     expect(s.bySpecial).toEqual({ '국어 기출 특강': 1 });
     expect(s.runningMate).toBe(1);
-  });
-
-  it('같은 이름이 두 줄 이상이면 중복 신청으로 표시한다', () => {
-    const d = duplicateNames(apps);
-    expect(isDuplicate(apps[0], d)).toBe(true);
-    expect(isDuplicate(apps[2], d)).toBe(true);
-    expect(isDuplicate(apps[1], d)).toBe(false);
   });
 
   it('학년·과목·상태·이름으로 거른다', () => {

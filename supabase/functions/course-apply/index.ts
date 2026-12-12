@@ -2,7 +2,7 @@
 // 읽기는 없다. 저장만 하고 {ok, id}만 돌려준다. 서비스 키는 이 함수 안에서만 쓴다.
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { corsHeaders as baseCors } from 'npm:@supabase/supabase-js@2/cors';
-import { COURSE_SEASON, DEDUPE_WINDOW_MS, MAX_BODY_BYTES, samePhone, validateCourseApplication } from './validate.ts';
+import { COURSE_SEASON, DEDUPE_WINDOW_MS, MAX_BODY_BYTES, findResubmission, validateCourseApplication, type StoredSubmission } from './validate.ts';
 
 const ALLOWED_ORIGINS = new Set([
   'https://thementor-2027-courses.mathmentor1228.chatgpt.site',
@@ -45,24 +45,22 @@ Deno.serve(async (req) => {
     const supabase = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
     const data = parsed.data;
 
-    // 같은 이름·연락처로 10분 안에 다시 오면 앞 신청을 새 내용으로 바꾼다.
-    const since = new Date(Date.now() - DEDUPE_WINDOW_MS).toISOString();
+    // COURSE-APPLY-DEDUPE-V2: 앞 신청은 절대 바꾸지 않는다. 내용까지 완전히 같은 신청을 10분 안에
+    // 다시 보낸 경우에만 앞 접수 번호를 돌려주고, 그 밖에는(역할·내용이 다르면) 새 원본으로 저장한다.
+    const now = new Date();
+    const since = new Date(now.getTime() - DEDUPE_WINDOW_MS).toISOString();
     const { data: recent, error: recentError } = await supabase
       .from('course_applications')
-      .select('id, phone')
+      .select('id, created_at, season, status, student_name, phone, applicant, grade, regular, special, running_mate, sibling, monthly_total, special_total, summary_text')
       .eq('season', COURSE_SEASON)
       .eq('student_name', data.student_name)
+      .neq('status', '취소')
       .gte('created_at', since)
       .order('created_at', { ascending: false })
-      .limit(20);
+      .limit(50);
     if (recentError) throw recentError;
-    const previous = (recent || []).find((row) => samePhone(row.phone, data.phone));
-
-    if (previous) {
-      const { error } = await supabase.from('course_applications').update(data).eq('id', previous.id);
-      if (error) throw error;
-      return json({ ok: true, id: previous.id });
-    }
+    const same = findResubmission((recent || []) as unknown as StoredSubmission[], data, now);
+    if (same) return json({ ok: true, id: same.id });
 
     const { data: inserted, error } = await supabase
       .from('course_applications')

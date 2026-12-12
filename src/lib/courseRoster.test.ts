@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { CourseApplication } from './courseApplications';
 import {
-  buildRoster, homonymNames, isHomonym, mathSubjectCount, rosterApplications, rosterCopyText, rosterToCsv,
+  buildRoster, mathSubjectCount, rosterApplications, rosterCopyText, rosterToCsv,
   shortSpecialName, studentRosterRows,
 } from './courseRoster';
 
@@ -36,22 +36,17 @@ describe('수업별 명단', () => {
     expect(r[0].classes.find((c) => c.name === '국어')!.students.map((s) => s.student_name)).toEqual(['나은']);
   });
 
-  it('같은 이름·연락처로 다시 신청했으면 가장 늦게 접수한 신청만 넣는다 (하이픈 유무 무시)', () => {
+  it('이름·연락처가 같아도 재원생으로 연결되지 않았으면 합치지 않고 둘 다 넣는다', () => {
     const again = app({ id: '9', student_name: '가람', phone: '01022222222', created_at: '2026-12-12T05:11:00Z', regular: [reg('영어')] });
-    const kept = rosterApplications([...three, again]);
-    expect(kept.filter((a) => a.student_name === '가람').map((a) => a.id)).toEqual(['9']);
-    const g2 = buildRoster([...three, again])[0];
-    expect(g2.classes.map((c) => c.name)).not.toContain('수학 (대수)');
-    expect(g2.classes.find((c) => c.name === '영어')!.students).toHaveLength(1);
+    expect(rosterApplications([...three, again]).filter((a) => a.student_name === '가람').map((a) => a.id).sort()).toEqual(['2', '9']);
   });
 
-  it('이름은 같고 연락처가 다르면 둘 다 넣고 동명이인으로 표시한다', () => {
-    const other = app({ id: '8', student_name: '가람', phone: '010-9999-9999', regular: [reg('국어')] });
-    const kept = rosterApplications([...three, other]);
-    expect(kept.filter((a) => a.student_name === '가람')).toHaveLength(2);
-    const homonyms = homonymNames(kept);
-    expect(isHomonym(other, homonyms)).toBe(true);
-    expect(isHomonym(three[0], homonyms)).toBe(false);
+  it('같은 재원생으로 연결된 신청은 학부모 신청 한 건만 넣는다', () => {
+    const student = { ...three[1], student_id: 's1', created_at: '2026-12-12T05:30:00Z' };
+    const parent = app({ id: '9', student_name: '가람', phone: '010-7777-7777', applicant: '학부모', student_id: 's1', created_at: '2026-12-12T05:11:00Z', regular: [reg('영어')] });
+    const g2 = buildRoster([three[0], student, three[2], parent])[0];
+    expect(g2.classes.map((c) => c.name)).not.toContain('수학 (대수)');
+    expect(g2.classes.find((c) => c.name === '영어')!.students.map((s) => s.id)).toEqual(['9']);
   });
 
   it('수학은 학년별로 1과목·2과목 신청 인원을 센다', () => {

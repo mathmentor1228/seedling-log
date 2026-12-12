@@ -1,19 +1,21 @@
 // COURSE-APPLY-V1: 신청서 한 건의 펼침 내용 (신청서 보기와 수업별 명단이 같이 쓴다).
 import { useMemo, useState } from 'react';
-import { Link2, Unlink } from 'lucide-react';
+import { toast } from 'sonner';
+import { Copy, Link2, Unlink } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { sameStudentName, type CourseApplication } from '@/lib/courseApplications';
+import type { ApplicationInfo } from '@/lib/courseGroups';
 
 export type StudentRow = { id: string; name: string; school: string | null; grade: string | null; enrollment_status: string | null };
 export type PatchFn = (patch: Partial<CourseApplication>, done: string) => void;
 
 const won = (n: number | null | undefined) => (n === null || n === undefined ? '-' : `${n.toLocaleString('ko-KR')}원`);
 
-export function CourseApplicationDetail({ app, students, onPatch, saving }: {
-  app: CourseApplication; students: StudentRow[];
+export function CourseApplicationDetail({ app, info, students, onPatch, saving }: {
+  app: CourseApplication; info?: ApplicationInfo; students: StudentRow[];
   onPatch: (patch: Partial<CourseApplication>, done: string) => void; saving: boolean;
 }) {
   const [note, setNote] = useState(app.admin_note || '');
@@ -34,8 +36,61 @@ export function CourseApplicationDetail({ app, students, onPatch, saving }: {
     </Button>
   );
 
+  const copyMessage = async () => {
+    try {
+      await navigator.clipboard.writeText(info!.diff!.message);
+      toast.success('확인 문구를 복사했어요');
+    } catch {
+      toast.error('복사하지 못했어요. 브라우저에서 복사를 허용해 주세요.');
+    }
+  };
+
   return (
     <div className="grid gap-4 p-4 md:grid-cols-2">
+      {(info?.needsIdentityCheck || info?.role === 'superseded' || (info?.role === 'basis' && info.groupSize > 1) || info?.diff) && (
+        <div className="space-y-3 md:col-span-2">
+          {info.needsIdentityCheck && (
+            <div className="rounded-md border border-amber-500/40 bg-amber-500/10 p-3 text-sm" data-testid="identity-check-note">
+              <div className="font-medium text-amber-300">동일인 확인 필요</div>
+              <p className="mt-1 text-muted-foreground">
+                같은 이름의 신청이 또 있지만 같은 학생인지 확인되지 않아 합치지 않고 각각 보존했어요.
+                확인된 재원생이라면 아래 '재원생과 연결'로 두 건 모두 같은 학생에게 연결해 주세요.
+                재원생이 아니라면 자동으로 등록하거나 합치지 않으니, 두 건을 따로 확인해 주세요.
+              </p>
+            </div>
+          )}
+          {info.role === 'superseded' && (
+            <div className="rounded-md border border-border bg-background/40 p-3 text-sm text-muted-foreground" data-testid="superseded-note">
+              같은 재원생으로 연결된 다른 신청이 집계·명단 기준이에요. 이 신청은 원본 그대로 보존하고 집계에서만 뺐어요.
+            </div>
+          )}
+          {info.role === 'basis' && info.groupSize > 1 && (
+            <div className="rounded-md border border-primary/30 bg-primary/5 p-3 text-sm text-muted-foreground" data-testid="basis-note">
+              같은 재원생으로 연결된 신청 {info.groupSize}건 중 이 신청이 집계·명단 기준이에요{app.applicant === '학부모' ? ' (가장 최근 학부모 신청)' : ' (학부모 신청이 없어 가장 최근 신청)'}.
+            </div>
+          )}
+          {info.diff && (
+            <div className="space-y-2 rounded-md border border-amber-500/40 bg-amber-500/10 p-3 text-sm" data-testid="parent-student-diff">
+              <div className="font-medium text-amber-300">학생 신청과 다른 점</div>
+              <ul className="space-y-1">
+                {info.diff.items.map((d) => (
+                  <li key={d.label}>
+                    <span className="font-medium">{d.label}</span>
+                    <span className="text-muted-foreground"> · 학부모 </span>{d.parent}
+                    <span className="text-muted-foreground"> / 학생 </span>{d.student}
+                  </li>
+                ))}
+              </ul>
+              <div className="text-xs font-medium text-muted-foreground">학부모님께 확인할 문구</div>
+              <p className="rounded-md border border-border bg-background/60 p-2" data-testid="parent-confirm-message">{info.diff.message}</p>
+              <div className="flex flex-wrap items-center gap-2">
+                <Button size="sm" variant="outline" className="gap-1" onClick={copyMessage}><Copy className="h-3.5 w-3.5" />문구 복사</Button>
+                <span className="text-xs text-muted-foreground">자동으로 보내거나 신청을 고치지 않아요. 복사해서 직접 전달해 주세요.</span>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
       <div className="space-y-2">
         <div className="text-xs font-medium text-muted-foreground">신청 내용 전문</div>
         <pre className="max-h-80 overflow-auto whitespace-pre-wrap rounded-md border border-border bg-background/60 p-3 text-sm font-sans">{app.summary_text}</pre>

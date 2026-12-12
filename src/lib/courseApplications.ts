@@ -57,7 +57,7 @@ export type CourseSummary = {
   runningMate: number;
 };
 
-/** 취소한 신청은 건수·인원에서 빼고 따로 센다 */
+/** 취소한 신청은 건수·인원에서 빼고 따로 센다. 화면은 기준 신청(courseGroups의 basis)만 넘긴다 */
 export function summarizeApplications(apps: CourseApplication[]): CourseSummary {
   const out: CourseSummary = { total: 0, cancelled: 0, byGrade: {}, bySubject: {}, bySpecial: {}, runningMate: 0 };
   for (const app of apps) {
@@ -74,17 +74,6 @@ export function summarizeApplications(apps: CourseApplication[]): CourseSummary 
 }
 
 const nameKey = (name: string) => (name || '').replace(/\s+/g, '');
-
-/** 같은 이름이 두 줄 이상이면 "중복 신청" 표시 (지우지는 않는다) */
-export function duplicateNames(apps: Pick<CourseApplication, 'student_name'>[]): Set<string> {
-  const counts = new Map<string, number>();
-  for (const a of apps) counts.set(nameKey(a.student_name), (counts.get(nameKey(a.student_name)) || 0) + 1);
-  return new Set([...counts].filter(([, n]) => n >= 2).map(([k]) => k));
-}
-
-export function isDuplicate(app: Pick<CourseApplication, 'student_name'>, dups: Set<string>) {
-  return dups.has(nameKey(app.student_name));
-}
 
 export type CourseFilters = { grade?: string; subject?: string; status?: string; q?: string };
 

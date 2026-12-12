@@ -7,7 +7,8 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import type { CourseApplication } from '@/lib/courseApplications';
-import { isHomonym, rosterCopyText, type RosterClass, type RosterGrade, type StudentRosterRow } from '@/lib/courseRoster';
+import type { ApplicationInfo } from '@/lib/courseGroups';
+import { rosterCopyText, type RosterClass, type RosterGrade, type StudentRosterRow } from '@/lib/courseRoster';
 import { CourseApplicationDetail, type StudentRow } from './CourseApplicationDetail';
 
 const won = (n: number | null | undefined) => (n === null || n === undefined ? '-' : `${n.toLocaleString('ko-KR')}원`);
@@ -22,12 +23,17 @@ async function copyRoster(c: RosterClass) {
   }
 }
 
-function Homonym() {
-  return <Badge variant="outline" className="ml-1 border-amber-500/40 px-1.5 py-0 text-[11px] text-amber-300">동명이인 확인</Badge>;
+function Flags({ info }: { info?: ApplicationInfo }) {
+  return (
+    <>
+      {info?.needsIdentityCheck && <Badge variant="outline" className="ml-1 border-amber-500/40 px-1.5 py-0 text-[11px] text-amber-300">동일인 확인 필요</Badge>}
+      {info?.diff && <Badge variant="outline" className="ml-1 border-amber-500/40 px-1.5 py-0 text-[11px] text-amber-300">학생 신청과 다름</Badge>}
+    </>
+  );
 }
 
-export function CourseRosterView({ grades, rows, homonyms, students, saving, onPatch }: {
-  grades: RosterGrade[]; rows: StudentRosterRow[]; homonyms: Set<string>; students: StudentRow[]; saving: boolean;
+export function CourseRosterView({ grades, rows, info, students, saving, onPatch }: {
+  grades: RosterGrade[]; rows: StudentRosterRow[]; info: Map<string, ApplicationInfo>; students: StudentRow[]; saving: boolean;
   onPatch: (id: string, patch: Partial<CourseApplication>, done: string) => void;
 }) {
   // 어느 카드에서 누구를 펼쳤는지 (같은 아이가 여러 카드에 있어도 누른 카드만 펼친다)
@@ -42,7 +48,7 @@ export function CourseRosterView({ grades, rows, homonyms, students, saving, onP
       <div className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
         <span className="inline-flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-muted-foreground/60" />접수</span>
         <span className="inline-flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-emerald-400" />확인</span>
-        <span>이름을 누르면 신청서가 펼쳐져요. 같은 아이가 다시 신청했으면 가장 늦은 신청만 넣었어요.</span>
+        <span>이름을 누르면 신청서가 펼쳐져요. 같은 재원생으로 연결된 신청은 학부모 신청(없으면 가장 늦은 신청) 한 건만 넣었어요. 이름만 같은 신청은 합치지 않아요.</span>
       </div>
 
       {grades.map((g) => (
@@ -85,7 +91,7 @@ export function CourseRosterView({ grades, rows, homonyms, students, saving, onP
                               <span aria-hidden className={`h-2 w-2 rounded-full ${s.status === '확인' ? 'bg-emerald-400' : 'bg-muted-foreground/60'}`} />
                               {s.student_name}
                               <span className="sr-only">({s.status})</span>
-                              {isHomonym(s, homonyms) && <Homonym />}
+                              <Flags info={info.get(s.id)} />
                             </button>
                           </li>
                         );
@@ -93,7 +99,7 @@ export function CourseRosterView({ grades, rows, homonyms, students, saving, onP
                     </ul>
                     {opened && (
                       <div className="rounded-md border border-border bg-muted/20">
-                        <CourseApplicationDetail key={opened.id + (opened.admin_note || '')} app={opened} students={students} saving={saving}
+                        <CourseApplicationDetail key={opened.id + (opened.admin_note || '')} app={opened} info={info.get(opened.id)} students={students} saving={saving}
                           onPatch={(p, done) => onPatch(opened.id, p, done)} />
                       </div>
                     )}
@@ -121,7 +127,7 @@ export function CourseRosterView({ grades, rows, homonyms, students, saving, onP
                 {rows.map((r) => (
                   <TableRow key={r.app.id}>
                     <TableCell className="whitespace-nowrap">{r.app.grade}</TableCell>
-                    <TableCell className="whitespace-nowrap font-medium">{r.app.student_name}{isHomonym(r.app, homonyms) && <Homonym />}</TableCell>
+                    <TableCell className="whitespace-nowrap font-medium">{r.app.student_name}<Flags info={info.get(r.app.id)} /></TableCell>
                     <TableCell>{r.math || '-'}</TableCell><TableCell>{r.eng || '-'}</TableCell><TableCell>{r.kor || '-'}</TableCell>
                     <TableCell>{r.sci || '-'}</TableCell><TableCell>{r.special || '-'}</TableCell><TableCell>{r.runningMate ? '신청' : '-'}</TableCell>
                     <TableCell className="whitespace-nowrap text-right tabular-nums">{won(r.app.monthly_total)}</TableCell>

@@ -55,12 +55,43 @@ export function samePhone(a: string, b: string) {
   return da.length > 0 && da === digitsOnly(b);
 }
 
-/** 앞 신청이 10분 안이면 새 줄을 만들지 않고 그 줄을 바꾼다 */
+/** 앞 신청이 다시 보내기로 볼 수 있는 시간(10분) 안인지 */
 export function isWithinDedupeWindow(previousCreatedAt: string | Date, now: Date = new Date()) {
   const prev = new Date(previousCreatedAt).getTime();
   if (Number.isNaN(prev)) return false;
   const diff = now.getTime() - prev;
   return diff >= 0 && diff <= DEDUPE_WINDOW_MS;
+}
+
+// COURSE-APPLY-DEDUPE-V2: 원본은 절대 덮어쓰지 않는다. 완전히 같은 신청을 다시 보낸 경우에만 앞 접수 번호를 돌려준다.
+export type StoredSubmission = CourseApplicationInput & { id: string; created_at: string; status: string; season?: string | null };
+
+const items = <T,>(v: unknown): T[] => (Array.isArray(v) ? (v as T[]) : []);
+
+/** 신청 한 건의 내용 전체(이름·연락처 숫자·학년·신청자·정규·특강·러닝메이트·할인·금액·전문)를 한 줄로 */
+export function submissionFingerprint(a: CourseApplicationInput): string {
+  return JSON.stringify([
+    str(a.student_name), digitsOnly(a.phone), a.applicant ?? null, a.grade,
+    items<RegularItem>(a.regular).map((r) => [r?.id || '', r?.name ?? '', r?.option ?? null, r?.time ?? null, r?.price ?? null]),
+    items<SpecialItem>(a.special).map((x) => [x?.id || '', x?.name ?? '', x?.price ?? null]),
+    !!a.running_mate, !!a.sibling, a.monthly_total ?? null, a.special_total ?? null, str(a.summary_text),
+  ]);
+}
+
+/**
+ * 같은 시즌·이름·연락처·신청자 역할의 가장 최근 활성(취소 아님) 신청이 10분 안이고 내용까지 모두 같을 때만 그 신청을 돌려준다.
+ * 역할이 다르거나 내용이 하나라도 바뀌었으면 null → 호출 쪽이 새 원본으로 저장한다.
+ */
+export function findResubmission(rows: StoredSubmission[], data: CourseApplicationInput, now: Date = new Date()): StoredSubmission | null {
+  const latest = rows
+    .filter((r) => r.status !== '취소'
+      && (r.season ?? COURSE_SEASON) === COURSE_SEASON
+      && str(r.student_name) === str(data.student_name)
+      && samePhone(r.phone, data.phone)
+      && (r.applicant ?? null) === (data.applicant ?? null))
+    .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())[0];
+  if (!latest || !isWithinDedupeWindow(latest.created_at, now)) return null;
+  return submissionFingerprint(latest) === submissionFingerprint(data) ? latest : null;
 }
 
 export function validateCourseApplication(input: unknown): ValidationResult {
