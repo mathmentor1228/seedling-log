@@ -51,6 +51,7 @@ import { toast } from 'sonner';
 import { TeamNotesBoard } from '@/components/TeamNotesBoard';
 import { AcademyCalendar } from '@/components/AcademyCalendar';
 import { AdminOfficeBell } from '@/components/admin/AdminOfficeBell';
+import { useNewCourseApplications } from '@/hooks/useNewCourseApplications';
 import { BrandFooter } from '@/components/layout/BrandFooter';
 import { FloatingAttendanceWidget } from '@/components/layout/FloatingAttendanceWidget';
 import { AttendanceAlertWatcher } from '@/components/layout/AttendanceAlertWatcher';
@@ -242,6 +243,8 @@ const getNavStructure = (assignedSubject: string | null, role: string | null, us
         { label: '멘토맵 상담관리', href: '/admin/mentor-map', icon: <Compass className="w-4 h-4" />, description: '신규 상담 신청·맞춤 학습방향 제안서', allowedRoles: ['admin', 'teacher'] },
         { label: '학부모 설문', href: '/admin/parent-learning-feedback', icon: <ClipboardList className="w-4 h-4" />, description: '학습정보 전달 설문 발송·응답', adminOnly: true },
         { label: '행정 업무', href: '/admin/office', icon: <Briefcase className="w-4 h-4" />, description: '행정 업무 게시판·팀 메모', allowedRoles: ['admin'], allowedEmails: ['bfkor8810@naver.com'] },
+        // COURSE-APPLY-V1: 수강신청 웹 접수 현황 (원장만)
+        { label: '수강신청 현황', href: '/course-applications', icon: <ClipboardList className="w-4 h-4" />, description: '웹으로 접수된 2027 수강신청을 학년·과목별로 모아 보기', allowedRoles: ['admin'] },
       ],
     },
     {
@@ -292,6 +295,7 @@ const getNavStructure = (assignedSubject: string | null, role: string | null, us
 export function AppLayout({ children }: AppLayoutProps) {
   const { user, role, assignedSubject, fullName, signOut } = useAuth();
   const { unread: shareUnread } = useShareUnread(role === 'admin' || role === 'teacher' || role === 'assistant');
+  const newCourseApplications = useNewCourseApplications(role === 'admin');
   const location = useLocation();
   const navigate = useNavigate();
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -469,7 +473,7 @@ export function AppLayout({ children }: AppLayoutProps) {
 
   const renderNavItem = (item: NavItem, indent = false, keyPrefix = '') => {
     const isActive = location.pathname === item.href;
-    const badgeCount = item.href === SHARE_NAV_ITEM.href ? shareUnread : 0;
+    const badgeCount = item.href === SHARE_NAV_ITEM.href ? shareUnread : item.href === '/course-applications' ? newCourseApplications : 0;
     const isPinned = pinned.includes(item.href);
     return (
       <div key={keyPrefix + item.href} className="group relative">
@@ -490,7 +494,7 @@ export function AppLayout({ children }: AppLayoutProps) {
         {item.icon}
         {!sidebarCollapsed && <span className="truncate">{item.label}</span>}
         {badgeCount > 0 && (sidebarCollapsed ? (
-          <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-primary" aria-label={`새 글 ${badgeCount}건`} />
+          <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-primary" aria-label={`새 항목 ${badgeCount}건`} />
         ) : (
           <span className="ml-auto min-w-[1.25rem] rounded-full bg-primary px-1.5 py-0.5 text-center text-[10px] font-semibold leading-none text-primary-foreground">
             {badgeCount > 99 ? '99+' : badgeCount}

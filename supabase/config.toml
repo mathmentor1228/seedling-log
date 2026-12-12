@@ -71,3 +71,6 @@ verify_jwt = false
 
 [functions.generate-exam-student-analysis]
 verify_jwt = false
+
+[functions.course-apply]
+verify_jwt = false

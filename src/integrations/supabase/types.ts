@@ -1047,6 +1047,75 @@ export type Database = {
           },
         ]
       }
+      course_applications: {
+        Row: {
+          admin_note: string | null
+          applicant: string | null
+          created_at: string
+          grade: string
+          id: string
+          monthly_total: number | null
+          phone: string
+          regular: NonNullable<Json>
+          running_mate: boolean
+          season: string
+          sibling: boolean
+          special: NonNullable<Json>
+          special_total: number | null
+          status: string
+          student_id: string | null
+          student_name: string
+          summary_text: string
+        }
+        ComputedFields: never
+        Insert: {
+          admin_note?: string | null
+          applicant?: string | null
+          created_at?: string
+          grade: string
+          id?: string
+          monthly_total?: number | null
+          phone: string
+          regular?: NonNullable<Json>
+          running_mate?: boolean
+          season?: string
+          sibling?: boolean
+          special?: NonNullable<Json>
+          special_total?: number | null
+          status?: string
+          student_id?: string | null
+          student_name: string
+          summary_text: string
+        }
+        Update: {
+          admin_note?: string | null
+          applicant?: string | null
+          created_at?: string
+          grade?: string
+          id?: string
+          monthly_total?: number | null
+          phone?: string
+          regular?: NonNullable<Json>
+          running_mate?: boolean
+          season?: string
+          sibling?: boolean
+          special?: NonNullable<Json>
+          special_total?: number | null
+          status?: string
+          student_id?: string | null
+          student_name?: string
+          summary_text?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "course_applications_student_id_fkey"
+            columns: ["student_id"]
+            isOneToOne: false
+            referencedRelation: "students"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       course_policies: {
         Row: {
           course_name: string
