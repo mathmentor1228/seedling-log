@@ -222,14 +222,16 @@ function CourseApplications() {
                         </TableCell>
                         <TableCell className="whitespace-nowrap tabular-nums">{when(app.created_at)}</TableCell>
                         <TableCell className="whitespace-nowrap">{app.grade}</TableCell>
-                        <TableCell className="whitespace-nowrap font-medium">
-                          {app.student_name}
-                          {app.applicant && <span className="ml-1.5 text-xs font-normal text-muted-foreground">{app.applicant}</span>}
-                          {app.student_id && <Badge variant="outline" className="ml-1.5">재원생</Badge>}
-                          {info?.needsIdentityCheck && <Badge variant="outline" className="ml-1.5 border-amber-500/40 text-amber-300">동일인 확인 필요</Badge>}
-                          {info?.role === 'basis' && info.groupSize > 1 && <Badge variant="outline" className="ml-1.5 border-primary/40 text-primary">집계 기준</Badge>}
-                          {info?.role === 'superseded' && <Badge variant="outline" className="ml-1.5 text-muted-foreground">원본 보존 · 집계 제외</Badge>}
-                          {info?.diff && <Badge variant="outline" className="ml-1.5 border-amber-500/40 text-amber-300">학생 신청과 다름</Badge>}
+                        <TableCell className="font-medium">
+                          <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1">
+                          <span className="whitespace-nowrap">{app.student_name}</span>
+                          {app.applicant && <span className="text-xs font-normal text-muted-foreground">{app.applicant}</span>}
+                          {app.student_id && <Badge variant="outline" className="whitespace-nowrap">재원생</Badge>}
+                          {info?.needsIdentityCheck && <Badge variant="outline" className="whitespace-nowrap border-amber-500/40 text-amber-300">동일인 확인 필요</Badge>}
+                          {info?.role === 'basis' && info.groupSize > 1 && <Badge variant="outline" className="whitespace-nowrap border-primary/40 text-primary">집계 기준</Badge>}
+                          {info?.role === 'superseded' && <Badge variant="outline" className="whitespace-nowrap text-muted-foreground">원본 보존 · 집계 제외</Badge>}
+                          {info?.diff && <Badge variant="outline" className="whitespace-nowrap border-amber-500/40 text-amber-300">학생 신청과 다름</Badge>}
+                          </div>
                         </TableCell>
                         <TableCell className="whitespace-nowrap tabular-nums">{app.phone}</TableCell>
                         <TableCell>{list<any>(app.regular).map(regularLabel).join(', ') || '-'}</TableCell>
