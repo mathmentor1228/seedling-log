@@ -2,7 +2,7 @@
 // EXAM-SHEET-SYNC-V1(B단계): 점수 원본은 구글시트, 시험지는 드라이브. Apps Script가 15분마다 밀어 넣고 여기선 상태·미매칭·PDF 보기만.
 // EXAM-ADMIN-EDIT-V1(2026-10-10 원장): 원장 권한에서만 누락·공란 점수를 이 자리에서 바로 입력/수정하고 미응시 처리. source='manual'로 남기며,
 //   이후 시트에 값이 올라오면 시트 값이 덮어쓴다(시트 값이 비어 있으면 웹 입력을 유지).
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { Input } from '@/components/ui/input';
 import { toast } from 'sonner';
@@ -15,7 +15,8 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { AlertTriangle, ArrowDown, ArrowUp, FileText, Loader2, Minus, Pencil, RefreshCw, Save, UserX, X } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { getCachedSignedUrl } from '@/lib/signedUrlCache';
+import { ExamPaperViewer as PdfViewer } from './ExamPaperViewer';
+export { ExamPaperViewer as PdfViewer } from './ExamPaperViewer';
 import { ANALYSIS_STAGE_META, analysisStage, STATUS_META, type ResultPdf, type SheetSync, type StudentAnalysis, type StudentSubjectRow, type WrongReasonTag } from './examHubUtils';
 import { StudentAnalysisPanel } from './StudentAnalysisPanel';
 
@@ -49,38 +50,6 @@ function Delta({ cur, prev }: { cur: number | null; prev: number | null }) {
 }
 
 const fmtTime = (iso: string) => { const d = new Date(iso); return `${String(d.getMonth() + 1).padStart(2, '0')}/${String(d.getDate()).padStart(2, '0')} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
-
-/** 드라이브에서 복사된 시험지 PDF를 페이지 안에서 연다 (원장 원칙: 링크가 아니라 웹 안에서 바로 보기) */
-export function PdfViewer({ pdf, title, onClose }: { pdf: ResultPdf | null; title: string; onClose: () => void }) {
-  const [url, setUrl] = useState<string | null>(null);
-  const [failed, setFailed] = useState(false);
-  useEffect(() => {
-    let cancelled = false;
-    setUrl(null); setFailed(false);
-    if (!pdf) return;
-    (async () => {
-      const u = await getCachedSignedUrl('exam-results', pdf.storage_path, 3600);
-      if (cancelled) return;
-      if (u) setUrl(u); else setFailed(true);
-    })();
-    return () => { cancelled = true; };
-  }, [pdf]);
-  return (
-    <Dialog open={!!pdf} onOpenChange={o => { if (!o) onClose(); }}>
-      <DialogContent className="max-w-4xl h-[88vh] p-0 flex flex-col">
-        <DialogHeader className="px-4 pt-3 pb-2 border-b">
-          <DialogTitle className="text-sm">{title}{pdf?.drive_file_name ? <span className="ml-2 text-xs font-normal text-muted-foreground">{pdf.drive_file_name}</span> : null}</DialogTitle>
-        </DialogHeader>
-        <div className="flex-1 min-h-0 bg-muted">
-          {failed ? <div className="p-6 text-sm text-destructive">파일을 열 수 없습니다. 저장소 경로: {pdf?.storage_path}</div>
-            : !url ? <div className="flex items-center gap-2 p-6 text-sm text-muted-foreground"><Loader2 className="w-4 h-4 animate-spin" />불러오는 중</div>
-              : <iframe title={title} src={`${url}#toolbar=1&navpanes=0`} className="w-full h-full" />}
-        </div>
-        {url && <div className="px-4 py-2 border-t text-right"><a href={url} target="_blank" rel="noreferrer" className="text-xs text-primary hover:underline">새 창에서 열기 / 다운로드</a></div>}
-      </DialogContent>
-    </Dialog>
-  );
-}
 
 export function StudentResultsTab({ rows, examLabel, isTeacher, currentUserId, syncs = [], isAdmin = false, examKey, currentUserName, onChanged, analysesByResult, reasonTags = [], defaultTotalItemsBySubject }: Props) {
   const [analysisRow, setAnalysisRow] = useState<StudentSubjectRow | null>(null);
@@ -320,8 +289,8 @@ export function StudentResultsTab({ rows, examLabel, isTeacher, currentUserId, s
                   <TableCell className="text-right text-sm"><Delta cur={r.result?.actual_score ?? null} prev={r.previousScore} /></TableCell>
                   <TableCell className="text-center">
                     {r.pdf ? (
-                      <button type="button" onClick={() => setViewing({ pdf: r.pdf!, title })} className="inline-flex rounded p-1 hover:bg-accent" title={r.pdf.drive_file_name || '시험지 보기'}>
-                        <FileText className="w-4 h-4 text-primary" />
+                      <button type="button" onClick={() => setViewing({ pdf: r.pdf!, title })} className="inline-flex rounded p-1 hover:bg-accent" title="시험지 보기" aria-label={`${title} 시험지 ${(r.pdfs || [r.pdf]).length}개 보기`}>
+                        <FileText className="w-4 h-4 text-primary" /><span className="ml-1 text-xs">{(r.pdfs || [r.pdf]).length}개</span>
                       </button>
                     ) : (
                       <Tooltip>
@@ -369,7 +338,7 @@ export function StudentResultsTab({ rows, examLabel, isTeacher, currentUserId, s
         대상 = 이 학교·학년 재원생 × 학원 수강 과목(담당 선생님 연결 기준) ∪ 성적취합표에 올라온 학생. 점수 원본은 시트이며, {isAdmin ? '원장은 연필로 이 자리에서 바로 입력·수정하거나 미응시 처리할 수 있습니다(웹 입력 표시). 이후 시트에 값이 올라오면 시트 값이 우선합니다.' : '미응시는 시트 비고에 "미응시"를 적으면 제외됩니다.'}
       </p>
 
-      <PdfViewer pdf={viewing?.pdf || null} title={viewing?.title || ''} onClose={() => setViewing(null)} />
+      <PdfViewer pdf={viewing?.pdf || null} title={viewing?.title || ''} papers={rows.flatMap(r => r.pdfs || (r.pdf ? [r.pdf] : [])).filter(p => p.result_id === viewing?.pdf.result_id)} onSelect={pdf => setViewing(v => v ? { ...v, pdf } : null)} onClose={() => setViewing(null)} />
 
       {analysisRow && (
         <StudentAnalysisPanel

@@ -256,6 +256,7 @@ export type StudentSubjectRow = {
   previous: ExamResult | null;
   previousScore: number | null;   // 시트 '최근성적' 우선, 없으면 앱 기록
   pdf: ResultPdf | null;          // 드라이브에서 복사된 시험지
+  pdfs?: ResultPdf[];            // 같은 결과에 붙은 모든 사진·PDF (기존 pdf 호환)
   status: ResultStatus;
 };
 
@@ -321,7 +322,7 @@ export function buildStudentSubjectRows(args: {
           : result.actual_score == null ? (tracked ? 'score_empty' : 'untracked') : 'done';
       const teacherName = (teacherId ? nameById.get(teacherId) : null) || result?.sheet_teacher_name || null;
       const previousScore = result?.previous_score ?? previous?.actual_score ?? null;
-      rows.push({ student: s, subject, teacherName, teacherId, result, previous, previousScore, pdf: result ? pdfByResult.get(result.id) || null : null, status });
+      rows.push({ student: s, subject, teacherName, teacherId, result, previous, previousScore, pdf: result ? pdfByResult.get(result.id) || null : null, pdfs: result ? (args.pdfs || []).filter(p => p.result_id === result.id) : [], status });
     }
   }
   rows.sort((a, b) => a.subject.localeCompare(b.subject, 'ko') || (a.teacherName || '').localeCompare(b.teacherName || '', 'ko') || a.student.name.localeCompare(b.student.name, 'ko'));

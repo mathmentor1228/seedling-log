@@ -382,7 +382,7 @@ export function ExamStudentView({ students, results, pdfs = [], links, classInfo
           <div className="rounded-lg border p-3">
             <div className="flex items-center gap-2 mb-1.5">
               <span className="text-sm font-semibold">시험지</span>
-              <span className="text-[11px] text-muted-foreground">{paperList.length > 0 ? `${paperList.length}장 · 누르면 바로 열림` : '아직 올라온 시험지가 없어요'}</span>
+              <span className="text-[11px] text-muted-foreground">{paperList.length > 0 ? `${paperList.length}개 파일 · 같은 시험은 번호 순서로 확인` : '아직 올라온 시험지가 없어요'}</span>
             </div>
             {paperList.length > 0 && (
               <div className="flex flex-wrap gap-1.5 mb-2">
@@ -390,7 +390,7 @@ export function ExamStudentView({ students, results, pdfs = [], links, classInfo
                   <span key={x.pdf.id} className="inline-flex items-center gap-1 rounded-md border px-2 py-1 text-xs">
                     <button type="button" onClick={() => setViewingPdf({ pdf: x.pdf, title: `${student.name} · ${x.label} ${x.subject}` })}
                       className="inline-flex items-center gap-1 hover:underline" title={x.pdf.display_title || x.pdf.drive_file_name || ''}>
-                      <FileText className="w-3.5 h-3.5 text-primary" />{x.label} <span className="font-medium">{x.subject}</span>{x.score != null && <span className="text-muted-foreground">{x.score}점</span>}
+                      <FileText className="w-3.5 h-3.5 text-primary" />{x.label} <span className="font-medium">{x.subject}</span>{x.score != null && <span className="text-muted-foreground">{x.score}점</span>}<span className="text-muted-foreground">{paperList.filter(p => p.pdf.result_id === x.pdf.result_id).findIndex(p => p.pdf.id === x.pdf.id) + 1}/{paperList.filter(p => p.pdf.result_id === x.pdf.result_id).length}</span>
                     </button>
                     {x.pdf.source === 'student' && <span className="rounded bg-sky-100 px-1 py-0.5 text-[10px] text-sky-800">학생</span>}
                     {(x.pdf.source === 'manual' || x.pdf.source === 'student') && (
@@ -413,7 +413,7 @@ export function ExamStudentView({ students, results, pdfs = [], links, classInfo
               </Button>
               <span className="text-[11px] text-muted-foreground">PDF 또는 사진 · 학생 앱에서도 직접 올릴 수 있어요</span>
             </div>
-            <PdfViewer pdf={viewingPdf?.pdf || null} title={viewingPdf?.title || ''} onClose={() => setViewingPdf(null)} />
+            <PdfViewer pdf={viewingPdf?.pdf || null} title={viewingPdf?.title || ''} papers={paperList.filter(x => x.pdf.result_id === viewingPdf?.pdf.result_id).map(x => x.pdf)} onSelect={pdf => setViewingPdf(v => v ? { ...v, pdf } : null)} onClose={() => setViewingPdf(null)} />
           </div>
 
           {/* 학원의 조치 */}

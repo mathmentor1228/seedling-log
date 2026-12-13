@@ -4,7 +4,7 @@
 //   옛 채점 루프(시험지 업로드→오버레이 채점→자가진단)는 2026-10-09 폐기. 이 페이지가 그 자리를 대신한다.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { studentApi, fileToBase64 } from '@/lib/studentApi';
-import { prepareExamPaperUpload } from '@/lib/examPaperUpload';
+import { examPaperSelection, prepareExamPaperUpload } from '@/lib/examPaperUpload';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -156,7 +156,9 @@ function ReviewSheet({ review: r, tags, onClose, onSaved, onUploaded }: { review
 
   async function uploadPapers(files: FileList | null) {
     if (!files || files.length === 0 || locked) return;
-    const list = Array.from(files).slice(0, 5);
+    let list: File[];
+    try { list = examPaperSelection(files); }
+    catch (error) { toast.error((error as Error).message); if (paperInputRef.current) paperInputRef.current.value = ''; return; }
     setUploading(true);
     let ok = 0;
     for (const f of list) {

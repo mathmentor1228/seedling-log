@@ -7,7 +7,7 @@ import { ClipboardCheck, FileText, Loader2, Send, Upload } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { toast } from 'sonner';
 import { studentApi, fileToBase64 } from '@/lib/studentApi';
-import { prepareExamPaperUpload } from '@/lib/examPaperUpload';
+import { examPaperSelection, prepareExamPaperUpload } from '@/lib/examPaperUpload';
 import { isCounselSubject, type ReviewMethod } from '@/lib/examRetro';
 import { METHOD_BUTTON, NoPaperConfirm } from './NoPaperSteps';
 
@@ -106,7 +106,7 @@ export function StartReviewCard({ onDone, onStarted }: { onDone: () => void; onS
         <div className="space-y-1.5">
           <p className="text-xs text-muted-foreground">③ 방법</p>
           <input ref={inputRef} type="file" accept="application/pdf,image/*" multiple className="hidden" disabled={busy} aria-label="시험지 사진·PDF 고르기"
-            onChange={e => setFiles(Array.from(e.target.files || []).slice(0, 10))} />
+            onChange={e => { try { setFiles(examPaperSelection(e.target.files || [])); } catch (error) { toast.error((error as Error).message); e.target.value = ''; } }} />
           <Button type="button" className="h-12 w-full justify-start gap-2 text-base" disabled={busy} onClick={pickPaper}>
             <Upload className="h-5 w-5" />{METHOD_BUTTON.paper}
             <span className="ml-auto rounded-full bg-primary-foreground/20 px-2 py-0.5 text-[11px] font-semibold">추천</span>
