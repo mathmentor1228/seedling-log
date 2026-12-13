@@ -4,7 +4,14 @@ export const EXTERNAL_CONSULT_POLICY = 'mentor-external-consult-2027-v1';
 export const EXTERNAL_CONSULT_MAX_BYTES = 4096;
 export const EXTERNAL_CONSULT_SUBJECTS = ['수학', '영어', '국어', '과학', '물리', '화학', '아직 미정'] as const;
 export const EXTERNAL_CONSULT_UNDECIDED = '아직 미정';
-export const EXTERNAL_CONSULT_TIMES = ['평일 오전', '평일 오후', '평일 저녁', '주말', '시간 조율 가능'] as const;
+// 희망 시간(한국시간): 월~금 15:00~18:00, 30분 간격 35개. 실제 날짜·예약 확정이 아니라 희망 값이다.
+export const EXTERNAL_CONSULT_DAYS = ['월요일', '화요일', '수요일', '목요일', '금요일'] as const;
+export const EXTERNAL_CONSULT_HOURS = ['15:00', '15:30', '16:00', '16:30', '17:00', '17:30', '18:00'] as const;
+export const EXTERNAL_CONSULT_SLOT_TIMES: readonly string[] =
+  EXTERNAL_CONSULT_DAYS.flatMap((d) => EXTERNAL_CONSULT_HOURS.map((h) => `${d} ${h}`));
+// 한시 호환: 예전 폼을 열어 둔 세션이 깨지지 않게 받는다. 새 사이트는 위 35개만 보여 준다.
+export const EXTERNAL_CONSULT_LEGACY_TIMES = ['평일 오전', '평일 오후', '평일 저녁', '주말', '시간 조율 가능'] as const;
+export const EXTERNAL_CONSULT_TIMES: readonly string[] = [...EXTERNAL_CONSULT_SLOT_TIMES, ...EXTERNAL_CONSULT_LEGACY_TIMES];
 // 현재 학년 기준
 export const EXTERNAL_CONSULT_GRADES = {
   m3: { school_level: '중', grade_year: 3 },
@@ -77,7 +84,7 @@ export function validateExternalConsult(body: unknown): ExternalConsultResult {
     && (!subjects.includes(EXTERNAL_CONSULT_UNDECIDED) || subjects.length === 1);
   if (!subjectsOk) fields.push('subjects');
 
-  const timeOk = typeof b.time === 'string' && (EXTERNAL_CONSULT_TIMES as readonly string[]).includes(b.time);
+  const timeOk = typeof b.time === 'string' && EXTERNAL_CONSULT_TIMES.includes(b.time);
   if (!timeOk) fields.push('time');
   if (b.guardian !== true) fields.push('guardian');
   if (b.consent !== true) fields.push('consent');

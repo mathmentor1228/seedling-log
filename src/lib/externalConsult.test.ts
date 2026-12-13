@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it, vi } from 'vitest';
-import { validateExternalConsult, normalizeGuardianPhone } from '../../supabase/functions/external-consult-apply/validate';
+import { validateExternalConsult, normalizeGuardianPhone, EXTERNAL_CONSULT_SLOT_TIMES, EXTERNAL_CONSULT_LEGACY_TIMES } from '../../supabase/functions/external-consult-apply/validate';
 import { EXTERNAL_CONSULT_ORIGIN, handleExternalConsult } from '../../supabase/functions/external-consult-apply/handler';
 
 // 모두 가상 입력이다. 실제 주소로 보내지 않는다.
@@ -47,6 +47,22 @@ describe('외부 상담 신청 입력 검사', () => {
     expect(r).toEqual({ ok: false, fields: ['grade', 'time', 'guardian', 'consent', 'policy', 'requestId'] });
     // UUID v1은 받지 않는다
     expect(validateExternalConsult({ ...valid, requestId: '3f2b8c1e-9a4d-1e6f-8b7a-1c2d3e4f5a6b' })).toEqual({ ok: false, fields: ['requestId'] });
+  });
+
+  it('희망 시간은 월~금 15:00~18:00 30분 간격 35개와 예전 5개만 받는다', () => {
+    const at = (time: unknown) => validateExternalConsult({ ...valid, time });
+    expect(EXTERNAL_CONSULT_SLOT_TIMES).toHaveLength(35);
+    expect(new Set(EXTERNAL_CONSULT_SLOT_TIMES).size).toBe(35);
+    expect(at('월요일 15:00')).toMatchObject({ ok: true, entry: { time: '월요일 15:00' } });
+    expect(at('금요일 18:00')).toMatchObject({ ok: true, entry: { time: '금요일 18:00' } });
+    for (const time of EXTERNAL_CONSULT_SLOT_TIMES) expect(at(time)).toMatchObject({ ok: true, entry: { time } });
+    // 주말·시간 밖·간격 밖·모양이 다른 값은 거절
+    for (const time of ['토요일 15:00', '일요일 16:00', '월요일 14:30', '금요일 18:30', '월요일 15:15', '월요일 15시', '월 15:00', '월요일  15:00', ' 월요일 15:00', '월요일 15:00 ', 15, null]) {
+      expect(at(time)).toEqual({ ok: false, fields: ['time'] });
+    }
+    // 예전 폼을 열어 둔 세션의 값은 그대로 받는다
+    expect(EXTERNAL_CONSULT_LEGACY_TIMES).toEqual(['평일 오전', '평일 오후', '평일 저녁', '주말', '시간 조율 가능']);
+    for (const time of EXTERNAL_CONSULT_LEGACY_TIMES) expect(at(time)).toMatchObject({ ok: true, entry: { time } });
   });
 
   it('이름·학교 길이와 연락처 형식을 검사하고, 모르는 칸은 거절한다', () => {
