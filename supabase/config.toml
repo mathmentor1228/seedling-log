@@ -74,3 +74,6 @@ verify_jwt = false
 
 [functions.course-apply]
 verify_jwt = false
+
+[functions.external-consult-apply]
+verify_jwt = false

@@ -969,6 +969,7 @@ export type Database = {
           consultation_summary: string | null
           converted_student_id: string | null
           created_at: string
+          external_consult_expires_at: string | null
           grade_year: number | null
           guardian_name: string | null
           guardian_phone: string
@@ -994,6 +995,7 @@ export type Database = {
           consultation_summary?: string | null
           converted_student_id?: string | null
           created_at?: string
+          external_consult_expires_at?: string | null
           grade_year?: number | null
           guardian_name?: string | null
           guardian_phone: string
@@ -1018,6 +1020,7 @@ export type Database = {
           consultation_summary?: string | null
           converted_student_id?: string | null
           created_at?: string
+          external_consult_expires_at?: string | null
           grade_year?: number | null
           guardian_name?: string | null
           guardian_phone?: string
@@ -10610,6 +10613,10 @@ export type Database = {
         Args: { _category: string }
         Returns: string
       }
+      purge_external_consult_2027: {
+        Args: Record<PropertyKey, never>
+        Returns: number
+      }
       reconcile_lesson_homework: {
         Args: {
           _assigned_date: string
@@ -10638,6 +10645,10 @@ export type Database = {
           fee: number
           student_id: string
         }[]
+      }
+      submit_external_consult_2027: {
+        Args: { entry: Json }
+        Returns: undefined
       }
       teacher_owns_student: {
         Args: { _student_id: string; _teacher_id: string }
