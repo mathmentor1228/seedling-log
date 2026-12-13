@@ -18,6 +18,7 @@ import { CounselPrepSheet } from './CounselPrepSheet';
 import { ReviewMethodChip } from './ReviewMethodView';
 import { ClassFeedbackSummary } from './ClassFeedbackSummary';
 import { AdmissionReferencePanel } from './AdmissionReferencePanel';
+import { isCounselRosterStudent } from '@/lib/counselRoster';
 
 // 새 표는 생성된 타입보다 화면이 먼저라, 이 폴더에서는 느슨한 클라이언트를 쓴다
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -29,7 +30,7 @@ const selectCls = 'h-8 rounded-md border bg-background px-2 text-xs';
 
 type Slot = { id: string; slot_date: string; start_time: string; end_time: string; is_open: boolean; teacher_id: string };
 type Booking = { id: string; slot_id: string; student_id: string; subject: string | null; topics: string[]; topic_note: string | null };
-type Student = { id: string; name: string; school: string | null; grade: string | null };
+type Student = { id: string; name: string; school: string | null; grade: string | null; school_level: string | null; grade_year: number | null; enrollment_status: string | null };
 type Prep = { submitted: boolean; redo: boolean; method: string | null };
 
 function defaultCycle() {
@@ -70,7 +71,7 @@ function AdminCounsel({ year, period, userId, openStudent, onOpenStudent }: { ye
       const [slotsR, noTimeR, coursesR, resultsR, adminsR] = await Promise.all([
         db.from('exam_counsel_slots').select('id, slot_date, start_time, end_time, is_open, teacher_id').eq('exam_year', year).eq('exam_period', period).order('slot_date').order('start_time'),
         db.from('exam_counsel_no_time').select('student_id, note').eq('exam_year', year).eq('exam_period', period),
-        db.from('student_courses').select('student_id, is_active, course_policies!inner(subject), students!inner(id, name, school, grade, enrollment_status)').eq('course_policies.subject', '수학').in('students.enrollment_status', ['재학', '재등원']),
+        db.from('student_courses').select('student_id, is_active, course_policies!inner(subject), students!inner(id, name, school, grade, school_level, grade_year, enrollment_status)').eq('course_policies.subject', '수학').in('students.enrollment_status', ['재학', '재등원']),
         db.from('student_exam_results').select('id, student_id, subject, exam_year, exam_period, exam_type').eq('exam_year', year),
         db.from('user_roles').select('user_id').eq('role', 'admin'),
       ]);
@@ -91,14 +92,15 @@ function AdminCounsel({ year, period, userId, openStudent, onOpenStudent }: { ye
       }
       const bookings = (bookR.data || []) as Booking[];
       const extraIds = [...new Set([...bookings.map(b => b.student_id), ...((noTimeR.data || []) as Array<{ student_id: string }>).map(n => n.student_id)])].filter(id => !students.has(id));
-      if (extraIds.length) { const { data } = await db.from('students').select('id, name, school, grade').in('id', extraIds); for (const s of (data || []) as Student[]) students.set(s.id, s); }
+      if (extraIds.length) { const { data } = await db.from('students').select('id, name, school, grade, school_level, grade_year, enrollment_status').in('id', extraIds); for (const s of (data || []) as Student[]) students.set(s.id, s); }
       const gradeR = await db.from('student_school_grades').select('student_id').in('student_id', [...students.keys()]);
       const upR = await db.from('student_grade_uploads').select('student_id').in('student_id', [...students.keys()]);
       const withGrades = new Set<string>([...(gradeR.data || []), ...(upR.data || [])].map((g: { student_id: string }) => g.student_id));
       const adminIds = ((adminsR.data || []) as Array<{ user_id: string }>).map(a => a.user_id);
       const profR = adminIds.length ? await db.from('profiles').select('id, full_name').in('id', adminIds) : { data: [] };
       const admins = ((profR.data || []) as Array<{ id: string; full_name: string | null }>).map(a => ({ id: a.id, name: a.full_name || '원장' }));
-      return { slots, bookings, noTime: (noTimeR.data || []) as Array<{ student_id: string; note: string }>, students, prep, withGrades, admins };
+      const rosterIds = new Set([...students.values()].filter(isCounselRosterStudent).map(s => s.id));
+      return { slots, bookings, noTime: ((noTimeR.data || []) as Array<{ student_id: string; note: string }>).filter(n => rosterIds.has(n.student_id)), students, prep, withGrades, admins };
     },
   });
   const refresh = () => qc.invalidateQueries({ queryKey: key });
@@ -146,7 +148,7 @@ function AdminCounsel({ year, period, userId, openStudent, onOpenStudent }: { ye
   const bySlot = new Map(d.bookings.map(b => [b.slot_id, b]));
   const booked = new Set(d.bookings.map(b => b.student_id));
   const noTimeIds = new Set(d.noTime.map(n => n.student_id));
-  const all = [...d.students.values()].sort((a, b) => a.name.localeCompare(b.name, 'ko'));
+  const all = [...d.students.values()].filter(isCounselRosterStudent).sort((a, b) => a.name.localeCompare(b.name, 'ko'));
   const unbooked = all.filter(s => !booked.has(s.id) && !noTimeIds.has(s.id));
   const assignable = all.filter(s => !booked.has(s.id));
   const freeSlots = d.slots.filter(s => !bySlot.has(s.id));
@@ -172,7 +174,7 @@ function AdminCounsel({ year, period, userId, openStudent, onOpenStudent }: { ye
       </Card>
 
       <Card>
-        <CardHeader className="pb-3"><CardTitle className="text-base">신청 현황 <span className="ml-2 text-xs font-normal text-muted-foreground">전체 {d.slots.length}칸 · 신청 {d.bookings.length}명 · 수학 재원생 {all.length}명</span></CardTitle></CardHeader>
+        <CardHeader className="pb-3"><CardTitle className="text-base">신청 현황 <span className="ml-2 text-xs font-normal text-muted-foreground">전체 {d.slots.length}칸 · 신청 {d.bookings.length}명 · 현재 고1·고2 수학 재원생 {all.length}명</span></CardTitle></CardHeader>
         <CardContent className="space-y-5">
           {dates.length === 0 && <p className="text-sm text-muted-foreground">이 회차에 열어 둔 상담 칸이 없습니다. 위에서 시간을 열어 주세요.</p>}
           {dates.map(date => (
