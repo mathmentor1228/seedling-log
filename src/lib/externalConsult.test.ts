@@ -17,7 +17,7 @@ const post = (body: unknown, headers: Record<string, string> = {}) =>
   });
 const deps = (...args: [open?: string | undefined, errorCode?: string | null]) => {
   const open = args.length ? args[0] : 'true';
-  const submit = vi.fn(async () => ({ errorCode: args[1] ?? null }));
+  const submit = vi.fn(async (_entry: unknown) => ({ errorCode: args[1] ?? null }));
   return { open, submit };
 };
 

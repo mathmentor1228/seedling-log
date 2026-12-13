@@ -62,7 +62,7 @@ export async function handleExternalConsult(req: Request, deps: ExternalConsultD
   try { body = JSON.parse(raw); } catch { return json({ ok: false, error: 'invalid_json' }, 400); }
 
   const parsed = validateExternalConsult(body);
-  if (!parsed.ok) return json({ ok: false, error: 'invalid', fields: parsed.fields }, 400);
+  if ('fields' in parsed) return json({ ok: false, error: 'invalid', fields: parsed.fields }, 400);
   if (!('entry' in parsed)) return json({ ok: true }, 201); // 숨김 칸 요청
 
   try {
