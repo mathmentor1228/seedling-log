@@ -263,6 +263,7 @@ const getNavStructure = (assignedSubject: string | null, role: string | null, us
         { label: '수강료 관리', href: '/admin/tuition', icon: <Wallet className="w-4 h-4" />, description: '월 청구 생성·미납 관리', allowedRoles: ['admin'], allowedEmails: ['bfkor8810@naver.com'] },
         // FEE-SYNC-BOOKTAB-V1: 교재 관리는 운영설정 아래 (경로·권한 그대로)
         { label: '교재 관리', href: '/textbooks', icon: <BookCopy className="w-4 h-4" />, description: '교재 주문·입고·배부·교재비', allowedRoles: ['admin', 'teacher'] },
+        { label: '교재비 정산', href: '/admin/textbook-settlements', icon: <Wallet className="w-4 h-4" />, description: '선생님별 교재비 입금분 정산 기록·누적', allowedRoles: ['admin'] },
         { label: '수입 관리', href: '/admin/income', icon: <TrendingUp className="w-4 h-4" />, description: '월별 수입 집계', allowedRoles: ['admin'] },
         { label: '근무시간', href: '/work-logs', icon: <Clock className="w-4 h-4" />, description: '조교 근무 기록', allowedRoles: ['admin', 'assistant'] },
         { label: '특강 신청 현황', href: '/admin/intensive-applications', icon: <ClipboardList className="w-4 h-4" />, description: '방학 특강 신청 접수', adminOnly: true },

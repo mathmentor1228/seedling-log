@@ -68,6 +68,7 @@ const ParentLearningFeedbackPage = lazy(() => import("./pages/ParentLearningFeed
 const TuitionPage = lazy(() => import("./pages/TuitionPage"));
 const IncomeManagementPage = lazy(() => import("./pages/IncomeManagementPage"));
 const TextbookPage = lazy(() => import("./pages/TextbookPage"));
+const TextbookSettlementPage = lazy(() => import("./pages/TextbookSettlementPage"));
 const ReportStatusPage = lazy(() => import("./pages/ReportStatusPage"));
 const SchoolAnalysisPage = lazy(() => import("./pages/SchoolAnalysisPage"));
 const VocabTestPage = lazy(() => import("./pages/VocabTestPage"));
@@ -234,6 +235,7 @@ const App = () => (
                 <Route path="/admin/tuition" element={<TuitionPage />} />
                 <Route path="/admin/income" element={<IncomeManagementPage />} />
                 <Route path="/textbooks" element={<TextbookPage />} />
+                <Route path="/admin/textbook-settlements" element={<TextbookSettlementPage />} />
                 <Route path="/reports/status" element={<ReportStatusPage />} />
                 <Route path="/school-analysis" element={<SchoolAnalysisPage />} />
                 <Route path="/vocab-test" element={<VocabTestPage />} />

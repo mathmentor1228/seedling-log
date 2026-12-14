@@ -9320,6 +9320,107 @@ export type Database = {
         }
         Relationships: []
       }
+      textbook_settlement_items: {
+        Row: {
+          amount: number
+          created_at: string
+          depositor_name: string | null
+          distribution_id: string | null
+          id: string
+          paid_at: string | null
+          quantity: number
+          settlement_id: string
+          student_id: string | null
+          student_name: string
+          textbook_name: string
+        }
+        ComputedFields: never
+        Insert: {
+          amount?: number
+          created_at?: string
+          depositor_name?: string | null
+          distribution_id?: string | null
+          id?: string
+          paid_at?: string | null
+          quantity?: number
+          settlement_id: string
+          student_id?: string | null
+          student_name: string
+          textbook_name: string
+        }
+        Update: {
+          amount?: number
+          created_at?: string
+          depositor_name?: string | null
+          distribution_id?: string | null
+          id?: string
+          paid_at?: string | null
+          quantity?: number
+          settlement_id?: string
+          student_id?: string | null
+          student_name?: string
+          textbook_name?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "textbook_settlement_items_distribution_id_fkey"
+            columns: ["distribution_id"]
+            isOneToOne: true
+            referencedRelation: "textbook_distributions"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "textbook_settlement_items_settlement_id_fkey"
+            columns: ["settlement_id"]
+            isOneToOne: false
+            referencedRelation: "textbook_settlements"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      textbook_settlements: {
+        Row: {
+          created_at: string
+          created_by: string | null
+          created_by_name: string | null
+          cutoff_date: string
+          id: string
+          item_count: number
+          note: string | null
+          scope: string
+          settlement_date: string
+          teacher_name: string
+          total_amount: number
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          created_by?: string | null
+          created_by_name?: string | null
+          cutoff_date: string
+          id?: string
+          item_count?: number
+          note?: string | null
+          scope?: string
+          settlement_date: string
+          teacher_name: string
+          total_amount?: number
+        }
+        Update: {
+          created_at?: string
+          created_by?: string | null
+          created_by_name?: string | null
+          cutoff_date?: string
+          id?: string
+          item_count?: number
+          note?: string | null
+          scope?: string
+          settlement_date?: string
+          teacher_name?: string
+          total_amount?: number
+        }
+        Relationships: []
+      }
       textbooks: {
         Row: {
           course: string | null
@@ -10418,6 +10519,17 @@ export type Database = {
           _title: string
         }
         Returns: Json
+      }
+      create_textbook_settlement: {
+        Args: {
+          p_cutoff_date: string
+          p_distribution_ids: string[]
+          p_note: string
+          p_scope: string
+          p_settlement_date: string
+          p_teacher_name: string
+        }
+        Returns: string
       }
       dq_base36: { Args: { n: number }; Returns: string }
       dq_sign: { Args: { k: string }; Returns: string }

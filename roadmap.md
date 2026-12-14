@@ -44,4 +44,4 @@
 - [x] Allow choosing question-by-question analysis or overall teacher comment for individual exam submission.
 - [x] Show parents the published subject analysis materials together with the submitted individual feedback.
 - [x] Validate submission rules, both teacher inputs, and existing published parent feedback without changing real student records.
-- [ ] Verify a new submission through parent readback — blocked because this would submit/publish real student feedback; no real records changed during checks.
+- [ ] Verify a new submission through parent readback — blocked because this would submit/publish real student feedback; no real records changed during checks.- [x] Add admin-only textbook settlement page (/admin/textbook-settlements): cutoff-date paid list per teacher, settlement date record, cumulative history, Excel export, undo; RPC self-check in migration 0042 and 6 tests passed; authenticated UI not opened; scope question (in-house only vs all requested) pending; not published.
