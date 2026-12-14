@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { seoulDate, settlementCandidates, settlementOwner, sumAmount, type SettlementDist } from './textbookSettlement';
+import { seoulDate, settlementCandidates, settlementOwner, sumAmount, unpaidSettlementDists, unpaidStudentCount, type SettlementDist } from './textbookSettlement';
 
 const inhouse = { textbook_name: '자체교재', is_inhouse: true, inhouse_author: '이재진', requested_by_name: '이재진' };
 const dist = (id: string, over: Partial<SettlementDist> = {}): SettlementDist => ({
-  id, student_name: `학생${id}`, quantity: 1, total_amount: 20000, payment_status: '수납완료',
-  paid_at: '2026-12-01T03:00:00Z', textbook_orders: inhouse, ...over,
+  id, student_id: `student-${id}`, student_name: `학생${id}`, quantity: 1, total_amount: 20000, payment_status: '수납완료',
+  paid_at: '2026-12-01T03:00:00Z', created_at: '2026-12-01T03:00:00Z', billed_at: null, textbook_orders: inhouse, ...over,
 });
 const opts = { teacher: '이재진', scope: 'inhouse' as const, cutoff: '2026-12-05', settledIds: new Set<string>() };
 
@@ -41,6 +41,27 @@ describe('교재비 정산 대상', () => {
     const market = { textbook_name: '시중교재', is_inhouse: false, requested_by_name: '이재진' };
     expect(settlementOwner(market, 'requested')).toBe('이재진');
     expect(settlementOwner(market, 'inhouse')).toBeNull();
+  });
+
+  it('미납 명단은 마감일까지 등록된 같은 선생님·교재 범위만 보여 준다', () => {
+    const rows = unpaidSettlementDists([
+      dist('a', { payment_status: '미납', paid_at: null }),
+      dist('b', { payment_status: '미납', paid_at: null, created_at: '2026-12-06T03:00:00Z' }),
+      dist('c', { payment_status: '미납', paid_at: null, textbook_orders: { ...inhouse, inhouse_author: '서미정' } }),
+      dist('d', { payment_status: '미납', paid_at: null, textbook_orders: { textbook_name: '시중교재', is_inhouse: false, requested_by_name: '이재진' } }),
+      dist('e'),
+      dist('f', { payment_status: '개별구매' }),
+    ], opts);
+    expect(rows.map((d) => d.id)).toEqual(['a']);
+  });
+
+  it('미납 학생 수는 student_id 기준으로 세고 동명이인을 합치지 않는다', () => {
+    const rows = [
+      dist('a', { payment_status: '미납' }),
+      dist('a2', { payment_status: '미납', student_id: 'student-a', student_name: '학생a' }),
+      dist('b', { payment_status: '미납', student_name: '학생a' }),
+    ];
+    expect(unpaidStudentCount(rows)).toBe(2);
   });
 
   it('입금일은 한국 날짜로 본다', () => {

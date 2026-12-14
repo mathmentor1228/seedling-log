@@ -18,7 +18,7 @@ import {
   AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
 import {
-  seoulDate, settlementCandidates, settlementTeachers, sumAmount,
+  seoulDate, settlementCandidates, settlementTeachers, sumAmount, unpaidSettlementDists, unpaidStudentCount,
   type SettlementDist, type SettlementScope,
 } from '@/lib/textbookSettlement';
 
@@ -49,6 +49,7 @@ export function TextbookSettlement() {
   const teacher = params.get('teacher') || DEFAULT_TEACHER;
   const scope: SettlementScope = params.get('scope') === 'requested' ? 'requested' : 'inhouse';
   const cutoff = params.get('cutoff') || today();
+  const view = params.get('view') === 'unpaid' ? 'unpaid' : 'paid';
   const setParam = (key: string, value: string) => setParams((prev) => {
     const next = new URLSearchParams(prev);
     if (value) next.set(key, value); else next.delete(key);
@@ -65,8 +66,8 @@ export function TextbookSettlement() {
     queryFn: async () => {
       const { data, error } = await supabase
         .from('textbook_distributions')
-        .select('id, student_name, quantity, total_amount, payment_status, paid_at, depositor_name, textbook_orders(textbook_name, subject, is_inhouse, inhouse_author, requested_by_name)')
-        .eq('payment_status', '수납완료')
+        .select('id, student_id, student_name, quantity, total_amount, payment_status, paid_at, created_at, billed_at, depositor_name, textbook_orders(textbook_name, subject, is_inhouse, inhouse_author, requested_by_name)')
+        .in('payment_status', ['수납완료', '미납'])
         .order('paid_at', { ascending: true })
         .limit(5000);
       if (error) throw error;
@@ -104,6 +105,12 @@ export function TextbookSettlement() {
     [dists.data, teacher, scope, cutoff, settledIds],
   );
   const eligibleTotal = sumAmount(eligible);
+  const unpaid = useMemo(
+    () => unpaidSettlementDists(dists.data || [], { teacher, scope, cutoff }),
+    [dists.data, teacher, scope, cutoff],
+  );
+  const unpaidTotal = sumAmount(unpaid);
+  const unpaidStudents = unpaidStudentCount(unpaid);
   const history = useMemo(() => (settlements.data || []).filter((s) => s.teacher_name === teacher), [settlements.data, teacher]);
   const historyTotal = sumAmount(history.map((s) => ({ amount: s.total_amount })));
   const itemsOf = (id: string) => (items.data || []).filter((i) => i.settlement_id === id);
@@ -137,6 +144,13 @@ export function TextbookSettlement() {
     })),
     `교재비정산_${teacher}_마감${cutoff}.xlsx`,
   );
+  const exportUnpaid = () => saveExcel(
+    unpaid.map((d) => ({
+      배부등록일: seoulDate(d.created_at), 학생: d.student_name, 교재: d.textbook_orders?.textbook_name || '',
+      수량: d.quantity, 미납금액: d.total_amount, 청구상태: d.billed_at ? '청구 완료' : '청구 전',
+    })),
+    `교재비미납_${teacher}_마감${cutoff}.xlsx`,
+  );
   const exportHistory = (list: Settlement[], filename: string) => saveExcel(
     list.flatMap((s) => itemsOf(s.id).map((i) => ({
       정산기준일: s.settlement_date, 입금마감일: s.cutoff_date, 선생님: s.teacher_name,
@@ -154,7 +168,7 @@ export function TextbookSettlement() {
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-bold text-foreground">교재비 정산</h1>
-        <p className="mt-1 text-sm text-muted-foreground">입금 마감일까지 들어온 교재비를 선생님별로 정산하고, 정산 기록을 누적해서 봅니다. 원장만 볼 수 있어요.</p>
+        <p className="mt-1 text-sm text-muted-foreground">입금 완료분을 정산하고, 같은 조건의 미납 명단도 함께 확인합니다. 원장만 볼 수 있어요.</p>
       </div>
 
       <div className="flex flex-wrap items-end gap-3">
@@ -179,6 +193,17 @@ export function TextbookSettlement() {
           <span className="block">입금 마감일</span>
           <Input type="date" aria-label="입금 마감일" className="w-40" value={cutoff} onChange={(e) => setParam('cutoff', e.target.value)} />
         </label>
+        <div className="space-y-1 text-xs text-muted-foreground">
+          <span className="block">내역 보기</span>
+          <div className="flex gap-1 rounded-md border border-border p-1" aria-label="내역 보기">
+            <Button type="button" size="sm" variant={view === 'paid' ? 'default' : 'ghost'} aria-pressed={view === 'paid'} onClick={() => setParam('view', '')}>
+              입금 완료
+            </Button>
+            <Button type="button" size="sm" variant={view === 'unpaid' ? 'default' : 'ghost'} aria-pressed={view === 'unpaid'} onClick={() => setParam('view', 'unpaid')}>
+              미납 명단{unpaid.length > 0 ? ` ${unpaid.length}` : ''}
+            </Button>
+          </div>
+        </div>
       </div>
 
       {failed && <Card><CardContent className="p-4 text-sm text-destructive">내역을 불러오지 못했습니다. 새로고침 후 다시 시도해 주세요.</CardContent></Card>}
@@ -186,6 +211,7 @@ export function TextbookSettlement() {
 
       {!loading && !failed && (
         <>
+          {view === 'paid' && (
           <Card>
             <CardContent className="space-y-4 p-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -248,6 +274,54 @@ export function TextbookSettlement() {
               </div>
             </CardContent>
           </Card>
+          )}
+
+          {view === 'unpaid' && (
+            <Card>
+              <CardContent className="space-y-4 p-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h2 className="text-base font-semibold text-foreground">교재비 미납 명단</h2>
+                    <p className="text-xs text-muted-foreground">{cutoff}까지 배부 등록된 {SCOPE_LABEL[scope]} 미납 · 정산 금액에는 포함하지 않습니다</p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <Badge variant="destructive" className="text-sm tabular-nums">{unpaidStudents}명 · {unpaid.length}건 · {won(unpaidTotal)}</Badge>
+                    <Button size="sm" variant="outline" className="gap-1" disabled={unpaid.length === 0} onClick={exportUnpaid}>
+                      <Download className="h-3.5 w-3.5" />엑셀
+                    </Button>
+                  </div>
+                </div>
+
+                {unpaid.length === 0 ? (
+                  <p className="py-8 text-center text-sm text-muted-foreground">이 조건의 미납 교재비가 없습니다.</p>
+                ) : (
+                  <div className="overflow-x-auto">
+                    <Table>
+                      <TableHeader>
+                        <TableRow>
+                          <TableHead>배부 등록일</TableHead><TableHead>학생</TableHead><TableHead>교재</TableHead>
+                          <TableHead className="text-right">수량</TableHead><TableHead className="text-right">미납 금액</TableHead><TableHead>청구 상태</TableHead>
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody>
+                        {unpaid.map((d) => (
+                          <TableRow key={d.id}>
+                            <TableCell className="whitespace-nowrap tabular-nums">{seoulDate(d.created_at)}</TableCell>
+                            <TableCell className="whitespace-nowrap font-medium">{d.student_name}</TableCell>
+                            <TableCell>{d.textbook_orders?.textbook_name}</TableCell>
+                            <TableCell className="text-right tabular-nums">{d.quantity}</TableCell>
+                            <TableCell className="text-right font-medium tabular-nums text-destructive">{won(d.total_amount)}</TableCell>
+                            <TableCell><Badge variant={d.billed_at ? 'outline' : 'destructive'}>{d.billed_at ? '청구 완료' : '청구 전'}</Badge></TableCell>
+                          </TableRow>
+                        ))}
+                      </TableBody>
+                    </Table>
+                  </div>
+                )}
+                <p className="text-xs text-muted-foreground">미납 확인용 명단입니다. 수납 처리나 알림 발송은 기존 교재 관리 화면에서 해 주세요.</p>
+              </CardContent>
+            </Card>
+          )}
 
           <Card>
             <CardContent className="space-y-4 p-4">

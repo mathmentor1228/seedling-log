@@ -11,11 +11,14 @@ export interface SettlementOrder {
 
 export interface SettlementDist {
   id: string;
+  student_id: string;
   student_name: string;
   quantity: number;
   total_amount: number;
   payment_status: string;
   paid_at: string | null;
+  created_at: string;
+  billed_at: string | null;
   depositor_name?: string | null;
   textbook_orders?: SettlementOrder | null;
 }
@@ -53,6 +56,30 @@ export function settlementCandidates<T extends SettlementDist>(dists: T[], o: Ca
   const byPaid = (a: T, b: T) => (a.paid_at || '').localeCompare(b.paid_at || '') || a.student_name.localeCompare(b.student_name, 'ko');
   return { eligible: eligible.sort(byPaid), later: later.sort(byPaid) };
 }
+
+export interface UnpaidOptions {
+  teacher: string;
+  scope: SettlementScope;
+  /** 이 날까지 배부 등록된 현재 미납 내역 (yyyy-MM-dd, 한국 날짜). */
+  cutoff: string;
+}
+
+/** 정산과 같은 선생님·교재 범위의 미납 명단. 읽기 전용이며 정산 대상에는 넣지 않는다. */
+export function unpaidSettlementDists<T extends SettlementDist>(dists: T[], o: UnpaidOptions) {
+  return dists.filter((d) =>
+    d.payment_status === '미납'
+    && !!d.created_at
+    && seoulDate(d.created_at) <= o.cutoff
+    && settlementOwner(d.textbook_orders, o.scope) === o.teacher,
+  ).sort((a, b) =>
+    a.student_name.localeCompare(b.student_name, 'ko')
+    || a.created_at.localeCompare(b.created_at)
+    || a.id.localeCompare(b.id),
+  );
+}
+
+/** 동명이인을 합치지 않도록 학생 수는 이름이 아니라 student_id로 센다. */
+export const unpaidStudentCount = (dists: SettlementDist[]) => new Set(dists.map((d) => d.student_id)).size;
 
 export const sumAmount = (rows: { total_amount?: number; amount?: number }[]) =>
   rows.reduce((s, r) => s + (Number(r.total_amount ?? r.amount) || 0), 0);
