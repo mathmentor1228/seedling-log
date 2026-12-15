@@ -45,12 +45,14 @@ export function remainingAmount(bills: DdayBill[], payments: DdayPayment[], stud
  * 내일이 납부기한인 미납 청구를 학생·청구월마다 한 건으로 고른다 (형제는 아이마다 따로).
  * 이미 보냈거나 보내는 중인 학생·청구월은 빠지고, 학부모 번호가 없으면 skip 사유와 함께 남긴다.
  */
-export function pickDdayTargets(input: { tomorrow: string; bills: DdayBill[]; payments: DdayPayment[]; students: DdayStudent[]; reminders: DdayReminder[] }): DdayTarget[] {
+export function pickDdayTargets(input: { tomorrow: string; bills: DdayBill[]; payments: DdayPayment[]; students: DdayStudent[]; reminders: DdayReminder[]; excludedStudentIds?: string[] }): DdayTarget[] {
+  const excluded = new Set(input.excludedStudentIds ?? []);
   const students = new Map(input.students.map(s => [s.id, s]));
   const done = new Set(input.reminders.filter(r => r.status === 'sent' || r.status === 'sending').map(r => `${r.student_id}|${r.billing_month}`));
   const seen = new Set<string>();
   const targets: DdayTarget[] = [];
   for (const bill of input.bills) {
+    if (excluded.has(bill.student_id)) continue;
     if (bill.due_date !== input.tomorrow || !DDAY_BILL_STATUSES.includes(bill.status)) continue;
     const key = `${bill.student_id}|${bill.billing_month}`;
     if (seen.has(key) || done.has(key)) continue;

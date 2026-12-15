@@ -9,6 +9,14 @@ const pick = (o: Partial<Parameters<typeof pickDdayTargets>[0]> = {}) =>
   pickDdayTargets({ tomorrow: '2026-12-15', bills: [bill()], payments: [], students: [student()], reminders: [], ...o });
 
 describe('납부일 하루 전 안내 대상', () => {
+  it('지정한 학생은 청구월이 바뀌어도 해제할 때까지 제외한다', () => {
+    expect(pick({ excludedStudentIds: ['s1'] })).toEqual([]);
+    expect(pick({ tomorrow: '2027-01-15', bills: [bill({ billing_month: '2027-01', due_date: '2027-01-15' })], excludedStudentIds: ['s1'] })).toEqual([]);
+    expect(pick({ excludedStudentIds: [] })).toHaveLength(1);
+  });
+  it('학생별 제외는 같은 연락처의 다른 학생까지 제외하지 않는다', () => {
+    expect(pick({ bills: [bill(), bill({ student_id: 's2' })], students: [student(), student({ id: 's2' })], excludedStudentIds: ['s1'] }).map(t => t.student_id)).toEqual(['s2']);
+  });
   it('납부일이 내일인 미납 청구의 남은 금액으로 한 건을 고른다', () => {
     expect(pick()).toEqual([{ student_id: 's1', student_name: '김하늘', billing_month: '2026-12', due_date: '2026-12-15', remaining: 330000, phone: '01012345678' }]);
   });

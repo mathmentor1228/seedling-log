@@ -31,11 +31,12 @@ async function solapiAuth(apiKey: string, apiSecret: string) {
 }
 async function pages<T>(query: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: { message: string } | null }>): Promise<T[]> {
   const rows: T[] = [];
-  for (let start = 0; ; start += 500) {
+  for (let start = 0; ;) {
     const { data, error } = await query(start, start + 499);
     if (error) throw new Error(error.message);
     rows.push(...(data ?? []));
-    if (!data || data.length < 500) return rows;
+    if (!data?.length) return rows;
+    start += data.length;
   }
 }
 
@@ -46,7 +47,7 @@ async function collectTargets(admin: SupabaseClient, tomorrow: string): Promise<
   if (!due.length) return [];
   const ids = [...new Set(due.map(b => b.student_id))];
   const months = [...new Set(due.map(b => b.billing_month))];
-  const [bills, payments, students, reminders] = await Promise.all([
+  const [bills, payments, students, reminders, exclusions] = await Promise.all([
     pages<any>((a, b) => admin.from('billing_schedules').select('id, student_id, billing_month, due_date, status, final_amount')
       .in('student_id', ids).in('billing_month', months).order('id').range(a, b)),
     pages<any>((a, b) => admin.from('payment_records').select('id, student_id, amount, billing_month, canceled_at, billing_schedules(billing_month)')
@@ -54,8 +55,10 @@ async function collectTargets(admin: SupabaseClient, tomorrow: string): Promise<
     pages<any>((a, b) => admin.from('students').select('id, name, parent_phone, enrollment_status').in('id', ids).order('id').range(a, b)),
     pages<any>((a, b) => admin.from('tuition_reminders').select('id, student_id, billing_month, status')
       .eq('kind', 'dday').in('student_id', ids).in('billing_month', months).order('id').range(a, b)),
+    pages<any>((a, b) => admin.from('tuition_dday_exclusions').select('student_id')
+      .in('student_id', ids).order('student_id').range(a, b)),
   ]);
-  return pickDdayTargets({ tomorrow, bills, payments, students, reminders });
+  return pickDdayTargets({ tomorrow, bills, payments, students, reminders, excludedStudentIds: exclusions.map(e => e.student_id) });
 }
 
 async function findTemplate(apiKey: string, apiSecret: string, pfId: string): Promise<string | null> {

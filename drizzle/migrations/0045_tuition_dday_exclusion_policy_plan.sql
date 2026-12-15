@@ -1,0 +1,1 @@
+ALTER POLICY "Admin manages day-before exclusions" ON public.tuition_dday_exclusions USING ((select public.has_role((select auth.uid()), 'admin'))) WITH CHECK ((select public.has_role((select auth.uid()), 'admin')));

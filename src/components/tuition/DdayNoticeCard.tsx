@@ -9,6 +9,7 @@ import { Switch } from '@/components/ui/switch';
 import { Badge } from '@/components/ui/badge';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { StudentPaymentLink } from './TuitionLedgerContext';
+import { DdayExclusions } from './DdayExclusions';
 
 interface Preview { enabled: boolean; template_ready: boolean; tomorrow: string; targets: { student_name: string; billing_month: string; amount: number; skip: string | null }[] }
 export const DDAY_STATUS_LABEL: Record<string, string> = { sent: '보냄', failed: '실패', skipped: '건너뜀', sending: '보내는 중' };
@@ -90,6 +91,7 @@ export function DdayNoticeCard() {
           )}
         </div>
       )}
+      <DdayExclusions onChange={() => setPreview(null)} />
       {open && (
         <div className="border-t px-2 py-2">
           {recent.isError ? <p role="alert" className="p-3 text-sm text-destructive">발송 기록을 불러오지 못했습니다</p>

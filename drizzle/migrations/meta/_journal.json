@@ -309,6 +309,20 @@
       "when": 1797293667962,
       "tag": "0043_tuition_dday_notice",
       "breakpoints": true
+    },
+    {
+      "idx": 44,
+      "version": "7",
+      "when": 1797315039049,
+      "tag": "0044_tuition_dday_student_exclusions",
+      "breakpoints": true
+    },
+    {
+      "idx": 45,
+      "version": "7",
+      "when": 1797315056609,
+      "tag": "0045_tuition_dday_exclusion_policy_plan",
+      "breakpoints": true
     }
   ]
 }

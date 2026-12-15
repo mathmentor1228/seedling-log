@@ -9473,6 +9473,30 @@ export type Database = {
         }
         Relationships: []
       }
+      tuition_dday_exclusions: {
+        Row: {
+          created_at: string
+          student_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          student_id: string
+        }
+        Update: {
+          created_at?: string
+          student_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "tuition_dday_exclusions_student_id_fkey"
+            columns: ["student_id"]
+            isOneToOne: true
+            referencedRelation: "students"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       tuition_link_requests: {
         Row: {
           amount: number
