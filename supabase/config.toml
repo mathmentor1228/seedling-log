@@ -77,3 +77,9 @@ verify_jwt = false
 
 [functions.external-consult-apply]
 verify_jwt = false
+
+[functions.send-tuition-dday-notice]
+verify_jwt = false
+
+[functions.pay-request]
+verify_jwt = false

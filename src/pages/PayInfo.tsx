@@ -4,12 +4,14 @@
 import { useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Copy, Check, Landmark } from 'lucide-react';
+import { TUITION_ACCOUNT } from '@/lib/tuitionDday';
 
 const BANK_NAME = '카카오뱅크';
 const ACCOUNT_NUMBER = '3333156191775';
 const ACCOUNT_HOLDER = '최윤기';
 
-interface PayData { s?: string; a?: number; n?: string }
+// t === 'tuition' 이면 수강료 안내(#41): 제목과 계좌만 바뀐다. t가 없으면 교재비 그대로.
+interface PayData { s?: string; a?: number; n?: string; t?: string; m?: string }
 
 function decodeData(raw: string | null): PayData {
   if (!raw) return {};
@@ -26,6 +28,11 @@ export default function PayInfo() {
   const [params] = useSearchParams();
   const data = useMemo(() => decodeData(params.get('d')), [params]);
   const [copied, setCopied] = useState<string | null>(null);
+  const tuition = data.t === 'tuition';
+  const account = tuition
+    ? { bank: TUITION_ACCOUNT.bank, number: TUITION_ACCOUNT.number, holder: TUITION_ACCOUNT.holder }
+    : { bank: BANK_NAME, number: ACCOUNT_NUMBER, holder: ACCOUNT_HOLDER };
+  const month = tuition && /^\d{4}-\d{2}$/.test(data.m || '') ? `${Number(data.m!.slice(5, 7))}월분` : '';
 
   const copy = async (key: string, value: string) => {
     try {
@@ -44,7 +51,7 @@ export default function PayInfo() {
   };
 
   const rows: { key: string; label: string; display: string; copyValue: string }[] = [
-    { key: 'account', label: '입금 계좌', display: `${BANK_NAME} ${ACCOUNT_NUMBER}`, copyValue: ACCOUNT_NUMBER },
+    { key: 'account', label: '입금 계좌', display: `${account.bank} ${account.number}`, copyValue: account.number.replace(/-/g, '') },
     ...(data.a ? [{ key: 'amount', label: '입금 금액', display: `${Number(data.a).toLocaleString()}원`, copyValue: String(data.a) }] : []),
     ...(data.n ? [{ key: 'depositor', label: '입금자명', display: data.n, copyValue: data.n }] : []),
   ];
@@ -56,8 +63,8 @@ export default function PayInfo() {
           <div className="mx-auto w-10 h-10 rounded-full bg-yellow-400/20 flex items-center justify-center">
             <Landmark className="w-5 h-5 text-yellow-600" />
           </div>
-          <h1 className="text-lg font-bold text-foreground">교재비 입금 안내</h1>
-          {data.s && <p className="text-sm text-muted-foreground">{data.s} 학생</p>}
+          <h1 className="text-lg font-bold text-foreground">{tuition ? '수강료 입금 안내' : '교재비 입금 안내'}</h1>
+          {data.s && <p className="text-sm text-muted-foreground">{data.s} 학생{month && ` · ${month}`}</p>}
         </div>
 
         <div className="bg-background rounded-xl border shadow-sm divide-y">
@@ -67,7 +74,7 @@ export default function PayInfo() {
                 <p className="text-xs text-muted-foreground">{row.label}</p>
                 <p className="text-base font-semibold text-foreground break-all">
                   {row.display}
-                  {row.key === 'account' && <span className="block text-xs font-normal text-muted-foreground">예금주 {ACCOUNT_HOLDER}</span>}
+                  {row.key === 'account' && <span className="block text-xs font-normal text-muted-foreground">예금주 {account.holder}</span>}
                 </p>
               </div>
               <button

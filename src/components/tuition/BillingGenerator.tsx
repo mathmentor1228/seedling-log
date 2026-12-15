@@ -13,9 +13,9 @@ import { toast } from 'sonner';
 import { Loader2, Plus, Zap, Pencil, RefreshCw } from 'lucide-react';
 import { format } from 'date-fns';
 import { getTodayKST } from '@/lib/utils';
-import { allRows, monthlyFees, recalculatePendingBillings } from '@/lib/tuitionLedgerApi';
+import { allRows, recalculatePendingBillings } from '@/lib/tuitionLedgerApi';
 import { useAuth } from '@/lib/auth';
-import { buildStudentBillings, billingDisplayStatus, LEDGER_START } from '@/lib/tuitionLedger';
+import { billingDisplayStatus, LEDGER_START } from '@/lib/tuitionLedger';
 import { currentTuitionMonth, MonthInput } from './LedgerControls';
 import { StudentPaymentLink, useTuitionLedger } from './TuitionLedgerContext';
 
@@ -60,22 +60,11 @@ export function BillingGenerator() {
     if (selectedMonth < LEDGER_START) { toast.error('2026년 10월부터 생성할 수 있습니다'); return; }
     setGenerating(true);
     try {
-      const [students, existing, intensiveApps] = await Promise.all([
-        allRows(() => supabase.from('students').select('id,payment_due_day').in('enrollment_status',['재학','재등원']).order('id')),
-        allRows(() => supabase.from('billing_schedules').select('student_id').eq('billing_month', selectedMonth).order('id')),
-        allRows(() => supabase.from('intensive_applications').select('student_id,fee,child_name').eq('billed_month',selectedMonth).not('student_id','is',null).order('id')),
-      ]);
-      const fees = await monthlyFees(students.map(s => s.id), selectedMonth);
-      const intensive: Record<string,{fee:number;memo:string}> = {};
-      for (const app of intensiveApps) {
-        const fee=(intensive[app.student_id]?.fee || 0)+Number(app.fee || 0);
-        intensive[app.student_id]={fee,memo:`특강료 ${fee.toLocaleString()}원`};
-      }
-      const inserts=buildStudentBillings(students,fees,new Set(existing.map(b=>b.student_id)),selectedMonth,intensive);
-      if (!inserts.length) { toast.info('추가로 생성할 청구가 없습니다'); return; }
-      const {error}=await supabase.from('billing_schedules').insert(inserts);
-      if(error) throw error;
-      toast.success(`${inserts.length}건 청구 생성 완료`); await loadBillings();
+      // 버튼과 월말 자동 생성이 같은 규칙을 쓰도록 한 곳(generate_monthly_billing)에서 만든다.
+      const { data: created, error } = await supabase.rpc('generate_monthly_billing', { p_month: selectedMonth });
+      if (error) throw error;
+      if (!created) { toast.info('추가로 생성할 청구가 없습니다'); return; }
+      toast.success(`${created}건 청구 생성 완료`); await loadBillings();
     } catch(err:any) { toast.error(err.message || '청구 생성 실패'); }
     finally { setGenerating(false); }
   };

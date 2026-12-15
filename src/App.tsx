@@ -26,6 +26,7 @@ const IntensiveApplicationsPage = lazy(() => import("./pages/IntensiveApplicatio
 const CourseApplicationsPage = lazy(() => import("./pages/CourseApplicationsPage"));
 const ParentPortal = lazy(() => import("./pages/ParentPortal"));
 const PayInfo = lazy(() => import("./pages/PayInfo"));
+const PayRequest = lazy(() => import("./pages/PayRequest"));
 const ParentNotifications = lazy(() => import("./pages/ParentNotifications"));
 const ParentSurveyPage = lazy(() => import("./pages/ParentSurveyPage"));
 const MentorMapPublicPage = lazy(() => import("./pages/MentorMapPublicPage"));
@@ -141,6 +142,7 @@ const App = () => (
           <Route path="/parent-notify" element={<ParentNotifications />} />
           <Route path="/mentor-map" element={<MentorMapPublicPage />} />
           <Route path="/pay-info" element={<PayInfo />} />
+          <Route path="/pay-request" element={<PayRequest />} />
           <Route path="/trial" element={<TrialSignup />} />
           <Route path="/vocab-test-view" element={<VocabTestViewPage />} />
           <Route path="/quiz-print" element={<QuizPrintPage />} />

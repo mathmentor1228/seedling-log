@@ -17,6 +17,7 @@ import { TuitionCalculator } from './TuitionCalculator';
 import { NewStudentRegistration } from './NewStudentRegistration';
 import { ParentAnnouncementTemplates } from './ParentAnnouncementTemplates';
 import { useTuitionLedger } from '@/components/tuition/TuitionLedgerContext';
+import { LinkPayRequestCard } from './LinkPayRequestCard';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@/components/ui/command';
 // OFFICE-TASK-STUDENT-SYNC-V1: 행정 업무 ↔ 학생 기록 자동 반영 규칙
@@ -336,6 +337,7 @@ export function AdminOfficeBoard() {
         </TabsContent>
 
         <TabsContent value="tasks" className="space-y-6">
+      <LinkPayRequestCard />
       <div className="flex items-center justify-end gap-2">
         <Button size="sm" variant="outline" className="gap-1.5" onClick={() => setShowNewStudentDialog(true)}>
           <UserPlus className="w-4 h-4" />신규생 등록

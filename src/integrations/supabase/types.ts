@@ -78,6 +78,7 @@ export type Database = {
           phone: string | null
           registration_no: string
           representative: string
+          tuition_dday_notice_enabled: boolean
           updated_at: string
         }
         ComputedFields: never
@@ -92,6 +93,7 @@ export type Database = {
           phone?: string | null
           registration_no: string
           representative: string
+          tuition_dday_notice_enabled?: boolean
           updated_at?: string
         }
         Update: {
@@ -105,6 +107,7 @@ export type Database = {
           phone?: string | null
           registration_no?: string
           representative?: string
+          tuition_dday_notice_enabled?: boolean
           updated_at?: string
         }
         Relationships: []
@@ -9470,15 +9473,69 @@ export type Database = {
         }
         Relationships: []
       }
+      tuition_link_requests: {
+        Row: {
+          amount: number
+          billing_month: string
+          handled_at: string | null
+          handled_by: string | null
+          id: string
+          reminder_id: string
+          requested_at: string
+          student_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          amount: number
+          billing_month: string
+          handled_at?: string | null
+          handled_by?: string | null
+          id?: string
+          reminder_id: string
+          requested_at?: string
+          student_id: string
+        }
+        Update: {
+          amount?: number
+          billing_month?: string
+          handled_at?: string | null
+          handled_by?: string | null
+          id?: string
+          reminder_id?: string
+          requested_at?: string
+          student_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "tuition_link_requests_reminder_id_fkey"
+            columns: ["reminder_id"]
+            isOneToOne: true
+            referencedRelation: "tuition_reminders"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "tuition_link_requests_student_id_fkey"
+            columns: ["student_id"]
+            isOneToOne: false
+            referencedRelation: "students"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       tuition_reminders: {
         Row: {
           billing_month: string
           channel: string
           created_at: string
+          due_date: string | null
+          error: string | null
           id: string
+          kind: string
+          request_token: string | null
           result: string | null
           sent_at: string
           stage: number
+          status: string
           student_id: string
         }
         ComputedFields: never
@@ -9486,20 +9543,30 @@ export type Database = {
           billing_month: string
           channel?: string
           created_at?: string
+          due_date?: string | null
+          error?: string | null
           id?: string
+          kind?: string
+          request_token?: string | null
           result?: string | null
           sent_at?: string
           stage: number
+          status?: string
           student_id: string
         }
         Update: {
           billing_month?: string
           channel?: string
           created_at?: string
+          due_date?: string | null
+          error?: string | null
           id?: string
+          kind?: string
+          request_token?: string | null
           result?: string | null
           sent_at?: string
           stage?: number
+          status?: string
           student_id?: string
         }
         Relationships: [
@@ -10545,6 +10612,11 @@ export type Database = {
       format_student_grade_label: {
         Args: { _grade_year: number; _school_level: string }
         Returns: string
+      }
+      generate_monthly_billing: { Args: { p_month: string }; Returns: number }
+      generate_next_month_billing_at_month_end: {
+        Args: Record<PropertyKey, never>
+        Returns: number
       }
       generate_parent_token: {
         Args: Record<PropertyKey, never>
