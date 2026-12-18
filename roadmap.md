@@ -60,3 +60,8 @@
 - [x] Show parents the published subject analysis materials together with the submitted individual feedback.
 - [x] Validate submission rules, both teacher inputs, and existing published parent feedback without changing real student records.
 - [ ] Verify a new submission through parent readback — blocked because this would submit/publish real student feedback; no real records changed during checks.- [x] Add admin-only textbook settlement page (/admin/textbook-settlements): cutoff-date paid list per teacher, settlement date record, cumulative history, Excel export, undo; RPC self-check in migration 0042 and 6 tests passed; authenticated UI not opened; scope question (in-house only vs all requested) pending; not published.
+
+# 개인 사정 결석 안내 (2026-12-18)
+- [x] 학부모 결석 알림에서 ‘개인 사정 · 별도 보강 없음’ 선택 및 기존 안내로 전환, 예약된 보강이 있으면 선택 차단
+- [x] 미리보기·발송의 보강 문구 공유 및 선택 전달, 가상 테스트 10개·브라우저 확인·빌드 OK
+- [x] send-attendance-notification만 배포, 실제 학부모 발송·학생 기록 변경·프런트 게시 없음

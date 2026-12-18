@@ -20,10 +20,13 @@ export function cleanStudentNameForParent(name: string): string {
   return name.trim().replace(/_[A-Z]$/, '');
 }
 
-// src/lib/attendanceNotification.ts의 화면 미리보기와 같은 문구를 유지한다.
+// 화면 미리보기와 실제 발송이 공유하는 문구.
 export const NO_MAKEUP_TEXT = '보강 일정은 정해지는 대로 다시 안내드리겠습니다.';
 
-export function formatMakeupText(date?: string | null, time?: string | null): string {
+export const PERSONAL_NO_MAKEUP_TEXT = '개인 사정으로 인한 결석으로 별도 보강은 진행하지 않습니다.';
+
+export function formatMakeupText(date?: string | null, time?: string | null, noMakeup = false): string {
+  if (noMakeup && !date) return PERSONAL_NO_MAKEUP_TEXT;
   if (!date) return NO_MAKEUP_TEXT;
   const [, m, d] = date.split('-').map(Number);
   const t = time && time !== '미정' ? ` ${time}` : ' (시간 추후 안내)';

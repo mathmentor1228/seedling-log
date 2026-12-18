@@ -54,6 +54,7 @@ export function AttendanceNotificationDialog({
   absence,
 }: AttendanceNotificationDialogProps) {
   const [type, setType] = useState<AttendanceNotificationType>(() => absence ? 'absent' : defaultAttendanceNotificationType(student.status));
+  const [noMakeup, setNoMakeup] = useState(false);
   const [preview, setPreview] = useState<Preview | null>(null);
   const [loading, setLoading] = useState(false);
   const [sending, setSending] = useState(false);
@@ -66,8 +67,8 @@ export function AttendanceNotificationDialog({
     subject,
     startTime,
     teacherName: '담당 선생님',
-    absenceReason: absence?.reason,
-    makeupText: absence ? formatMakeupText(absence.makeupDate, absence.makeupTime) : undefined,
+    absenceReason: noMakeup ? '개인 사정' : absence?.reason,
+    makeupText: absence ? formatMakeupText(absence.makeupDate, absence.makeupTime, noMakeup) : undefined,
   });
 
   const invoke = useCallback(async (dryRun: boolean, allowResend = false): Promise<FunctionPayload> => {
@@ -79,7 +80,7 @@ export function AttendanceNotificationDialog({
         start_time: startTime,
         dry_run: dryRun,
         allow_resend: allowResend,
-        ...(absence && type === 'absent' ? { absence_reason: absence.reason, makeup_date: absence.makeupDate, makeup_time: absence.makeupTime } : {}),
+        ...(absence && type === 'absent' ? { absence_reason: noMakeup ? '개인 사정' : absence.reason, no_makeup: noMakeup, makeup_date: absence.makeupDate, makeup_time: absence.makeupTime } : {}),
       },
     });
 
@@ -96,7 +97,7 @@ export function AttendanceNotificationDialog({
       throw new Error(message);
     }
     return (data || {}) as FunctionPayload;
-  }, [student.id, type, subject, startTime, absence]);
+  }, [student.id, type, subject, startTime, absence, noMakeup]);
 
   useEffect(() => {
     if (!open) return;
@@ -191,6 +192,25 @@ export function AttendanceNotificationDialog({
                 </button>
               ))}
             </div>}
+
+            {absence && type === 'absent' && (
+              <div className="space-y-2" role="group" aria-label="보강 안내 선택">
+                <p className="text-sm font-medium">보강 안내 선택</p>
+                <div className="grid grid-cols-2 gap-2">
+                  <Button type="button" variant={!noMakeup ? 'default' : 'outline'} aria-pressed={!noMakeup}
+                    disabled={sending} onClick={() => { if (noMakeup) { setPreview(null); setNoMakeup(false); } }}>
+                    {absence.makeupDate ? '예약된 보강 일정 안내' : '보강 일정 추후 안내'}
+                  </Button>
+                  <Button type="button" variant={noMakeup ? 'default' : 'outline'} aria-pressed={noMakeup}
+                    disabled={sending || !!absence.makeupDate} onClick={() => { if (!noMakeup) { setPreview(null); setNoMakeup(true); } }}>
+                    개인 사정 · 별도 보강 없음
+                  </Button>
+                </div>
+                <p className="text-xs text-muted-foreground">
+                  {absence.makeupDate ? '이미 보강 일정이 있어 별도 보강 없음을 선택할 수 없습니다. 기존 예약은 변경되지 않습니다.' : '별도 보강 없음을 선택하면 결석 사유는 개인 사정으로 안내됩니다.'}
+                </p>
+              </div>
+            )}
 
             <div className="rounded-xl border bg-muted/30 p-3 space-y-3">
               <div className="flex items-center justify-between gap-3 text-xs">

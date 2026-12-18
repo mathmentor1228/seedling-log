@@ -63,3 +63,18 @@ describe('attendance parent notifications', () => {
     expect(formatMakeupText('2026-12-01', '미정')).toBe('12월 1일 (시간 추후 안내)');
   });
 });
+
+
+describe('personal absence makeup guidance', () => {
+  it('uses no-makeup wording only when explicitly selected without a scheduled makeup', () => {
+    const text = formatMakeupText(null, null, true);
+    expect(text).toBe('개인 사정으로 인한 결석으로 별도 보강은 진행하지 않습니다.');
+    const msg = buildAttendanceNotificationMessage({ type: 'absent', studentName: '가상학생', subject: '수학', startTime: '18:00', teacherName: '가상교사', absenceReason: '개인 사정', makeupText: text });
+    expect(msg).toContain('결석 사유: 개인 사정');
+    expect(msg).toContain(text);
+    expect(msg).not.toContain('정해지는 대로');
+  });
+  it('preserves the scheduled makeup even if no-makeup is requested', () => {
+    expect(formatMakeupText('2026-12-21', '17:00', true)).toBe('12월 21일 17:00');
+  });
+});

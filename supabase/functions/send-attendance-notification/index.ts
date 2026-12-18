@@ -14,6 +14,7 @@ const BodySchema = z.object({
   student_id: z.string().uuid(),
   notification_type: z.enum(['late', 'not_arrived', 'absent']),
   absence_reason: z.string().trim().max(100).optional(),
+  no_makeup: z.boolean().optional().default(false),
   makeup_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
   makeup_time: z.string().trim().max(20).nullable().optional(),
   subject: z.string().trim().min(1).max(30),
@@ -163,7 +164,10 @@ Deno.serve(async (req) => {
     if (body.notification_type === 'absent' && !body.absence_reason) {
       return json({ error: 'invalid_request', detail: '결석 사유를 입력해 주세요.' }, 400);
     }
-    const makeupText = formatMakeupText(body.makeup_date, body.makeup_time);
+    if (body.no_makeup && (body.notification_type !== 'absent' || body.makeup_date)) {
+      return json({ error: 'invalid_request', detail: '보강 일정이 있는 경우 별도 보강 없음을 선택할 수 없습니다.' }, 400);
+    }
+    const makeupText = formatMakeupText(body.makeup_date, body.makeup_time, body.no_makeup);
 
     if (!isAdmin) {
       const { data: ownsStudent, error: ownershipError } = await admin.rpc('teacher_owns_student', {
