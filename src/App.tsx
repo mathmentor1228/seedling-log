@@ -21,6 +21,7 @@ const PublicReport = lazy(() => import("./pages/PublicReport"));
 const IntensiveApplyPage = lazy(() => import("./pages/IntensiveApplyPage"));
 const ClassSignupPage = lazy(() => import("./pages/ClassSignupPage"));
 const ClassSignupAdminPage = lazy(() => import("./pages/ClassSignupAdminPage"));
+const SignupHubPage = lazy(() => import("./pages/SignupHubPage"));
 const ExamSchoolSettingsPage = lazy(() => import("./pages/ExamSchoolSettingsPage"));
 const IntensiveApplicationsPage = lazy(() => import("./pages/IntensiveApplicationsPage"));
 const CourseApplicationsPage = lazy(() => import("./pages/CourseApplicationsPage"));
@@ -250,6 +251,7 @@ const App = () => (
                 <Route path="/exam-board/principal" element={<ExamDirectionPage />} />
                 <Route path="/admin/intensive-applications" element={<IntensiveApplicationsPage />} />
                 <Route path="/course-applications" element={<CourseApplicationsPage />} />
+          <Route path="/admin/signup-hub" element={<SignupHubPage />} />
           <Route path="/admin/class-signups" element={<ClassSignupAdminPage />} />
           <Route path="/admin/autonomous-study-survey" element={<AdminAutonomousStudySurveyPage />} />
 

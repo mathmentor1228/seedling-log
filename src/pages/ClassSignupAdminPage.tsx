@@ -13,7 +13,7 @@ import { Switch } from '@/components/ui/switch';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { toast } from 'sonner';
 import { CalendarPlus, CheckCircle2, Copy, Loader2, Plus, Trash2, Users } from 'lucide-react';
-import { safeUpsertLessonRecord } from '@/lib/lessonRecordUpsert';
+import { confirmSignupSlot } from '@/lib/signupConfirm';
 
 const db = supabase as any;
 
@@ -152,41 +152,16 @@ function ClassSignupAdmin() {
 
   // CLASS-SIGNUP-V2: 확정 → 신청 학생의 해당 날짜 수업일지(임시저장) 생성
   async function confirmSlot(ev: EventRow, slot: Slot) {
-    const targets = slot.entries.filter(en => !en.confirmed_at);
-    if (targets.length === 0) { toast.info('이미 모두 확정되었습니다.'); return; }
-    const unmatched = targets.filter(en => !matches[en.id]);
-    if (unmatched.length > 0) {
-      toast.error(`재원생 연결이 안 된 신청자가 있습니다: ${unmatched.map(u => u.student_name).join(', ')}`);
+    setConfirming(slot.id);
+    const res = await confirmSignupSlot(ev, slot, slot.entries, matches, meId);
+    setConfirming(null);
+    if (res.ok === false) {
+      if (res.reason === 'none') toast.info('이미 모두 확정되었습니다.');
+      else if (res.reason === 'unmatched') toast.error(`재원생 연결이 안 된 신청자가 있습니다: ${(res.names || []).join(', ')}`);
+      else toast.error('담당 선생님을 지정해주세요.');
       return;
     }
-    const tId = ev.teacher_id || meId;
-    if (!tId) { toast.error('담당 선생님을 지정해주세요.'); return; }
-
-    setConfirming(slot.id);
-    let ok = 0;
-    for (const en of targets) {
-      const studentId = matches[en.id];
-      const res = await safeUpsertLessonRecord({
-        student_id: studentId,
-        teacher_id: tId,
-        subject: (ev.subject || '수학') as any,
-        lesson_date: slot.slot_date,
-        lesson_range: ev.title,
-        homework_status: 'none_assigned',
-        lesson_types: ['선착순수강신청'],
-        submitted: false,
-        // SIGNUP-ATT-V1: 대시보드 출결 슬롯에서 시간을 파싱할 수 있도록 표준 표기 포함
-        notes: [`[선착순 수강신청] ${ev.title} [신청 시간: ${hhmm(slot.start_time)}]`, slot.note, en.memo].filter(Boolean).join(' · '),
-      });
-      if (res.error) { console.error(res.error); continue; }
-      await db.from('signup_entries').update({
-        student_id: studentId, confirmed_at: new Date().toISOString(), lesson_record_id: res.id || null,
-      }).eq('id', en.id);
-      ok++;
-    }
-    await db.from('signup_slots').update({ confirmed_at: new Date().toISOString() }).eq('id', slot.id);
-    setConfirming(null);
-    toast.success(`${ok}명 확정 · ${slot.slot_date} 수업일지를 만들었습니다.`);
+    toast.success(`${res.count}명 확정 · ${slot.slot_date} 수업일지를 만들었습니다.`);
     load();
   }
 
