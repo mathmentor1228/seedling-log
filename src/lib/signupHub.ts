@@ -44,6 +44,14 @@ export function autoMatchStudent(name: string, roster: HubStudent[]): string | n
 
 export const seatsLeft = (slot: HubSlot) => Math.max(0, slot.capacity - slot.entries.length);
 
+/** 신청 시간은 분 단위로 자유롭게 입력하며, 종료 시간은 생략할 수 있다. */
+export function signupTimeError(start: string, end: string): string | null {
+  const valid = (t: string) => /^([01]\d|2[0-3]):[0-5]\d$/.test(t);
+  if (!valid(start)) return '시작 시간을 입력해 주세요.';
+  if (end && (!valid(end) || end <= start)) return '끝 시간은 시작 시간보다 늦어야 합니다.';
+  return null;
+}
+
 /** 직접 추가도 링크 신청과 같은 규칙: 정원이 찼거나 이미 있는 학생이면 넣지 않는다 */
 export function directAddCheck(slot: HubSlot, student: HubStudent): { ok: true } | { ok: false; reason: 'full' | 'duplicate' } {
   const dup = slot.entries.some(e =>

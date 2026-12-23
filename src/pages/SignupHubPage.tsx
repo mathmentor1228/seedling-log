@@ -2,7 +2,7 @@
 // 강의실 임시 배정, 오늘 반 명단 얹기, 자습·특강 신청이 한 화면에 보인다. (기존 표·저장 방식 그대로)
 import { useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
 import { ProtectedRoute } from '@/components/ProtectedRoute';
 import { useAuth } from '@/lib/auth';
@@ -17,7 +17,7 @@ import {
   CalendarPlus, CheckCircle2, ChevronLeft, ChevronRight, Copy, DoorOpen, Loader2, Plus, Trash2, UserPlus, Users, X,
 } from 'lucide-react';
 import {
-  autoMatchStudent, dateLabel, dayOfWeek, directAddCheck, isDateStr, roomSpan, seatsLeft, shiftDate, timeOptions, todayKst,
+  autoMatchStudent, dateLabel, dayOfWeek, directAddCheck, isDateStr, roomSpan, seatsLeft, shiftDate, signupTimeError, timeOptions, todayKst,
 } from '@/lib/signupHub';
 import { confirmSignupSlot } from '@/lib/signupConfirm';
 
@@ -82,6 +82,7 @@ function SignupHub() {
   const [matches, setMatches] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState<string | null>(null);
   const [addingTo, setAddingTo] = useState<string | null>(null);
+  const [timeEdit, setTimeEdit] = useState<{ id: string; start: string; end: string } | null>(null);
   const [slotForm, setSlotForm] = useState({ eventId: '', title: '', subject: '수학', start: '', end: '', capacity: '5', note: '' });
   const [roomForm, setRoomForm] = useState<{ room: string; start: string; end: string; picked: Student[] }>({ room: 'general', start: '', end: '', picked: [] });
 
@@ -162,6 +163,26 @@ function SignupHub() {
 
   const matchOf = (en: Entry) => matches[en.id] ?? en.student_id ?? autoMatchStudent(en.student_name, students) ?? '';
   const refresh = (key: string) => qc.invalidateQueries({ queryKey: ['signup-hub', key] });
+
+  const timeMutation = useMutation({
+    mutationFn: async ({ slot, start, end }: { slot: Slot; start: string; end: string }) => {
+      const error = signupTimeError(start, end);
+      if (error) throw new Error(error);
+      let query = db.from('signup_slots').update({ start_time: start, end_time: end || null })
+        .eq('id', slot.id).eq('start_time', slot.start_time);
+      query = slot.end_time === null ? query.is('end_time', null) : query.eq('end_time', slot.end_time);
+      const result = await query.select('id');
+      if (result.error) throw result.error;
+      if (!result.data?.length) throw new Error('시간대가 이미 변경되었거나 수정 권한이 없습니다. 새로고침 후 다시 확인해 주세요.');
+    },
+    onSuccess: () => {
+      setTimeEdit(null);
+      toast.success('신청 시간대를 변경했습니다.');
+      refresh('slots');
+      qc.invalidateQueries({ queryKey: ['signup_slots'] });
+    },
+    onError: (error: Error) => { toast.error('시간 변경 실패: ' + error.message); refresh('slots'); },
+  });
 
   async function addSlot() {
     if (!slotForm.start) { toast.error('시작 시간을 골라 주세요.'); return; }
@@ -317,6 +338,8 @@ function SignupHub() {
                     </div>
                   </div>
                   <div className="flex items-center gap-1">
+                    <Button size="sm" variant="outline" className="h-7 text-xs" disabled={timeMutation.isPending}
+                      onClick={() => setTimeEdit({ id: slot.id, start: hhmm(slot.start_time), end: hhmm(slot.end_time) })}>시간 변경</Button>
                     <Button size="icon" variant="ghost" className="h-7 w-7" aria-label="정원 줄이기" onClick={() => changeCapacity(slot, -1)}>−</Button>
                     <Badge variant={left === 0 ? 'destructive' : 'secondary'} className="text-xs">{slot.entries.length}/{slot.capacity}명{left === 0 ? ' · 마감' : ''}</Badge>
                     <Button size="icon" variant="ghost" className="h-7 w-7" aria-label="정원 늘리기" onClick={() => changeCapacity(slot, 1)}>+</Button>
@@ -324,6 +347,31 @@ function SignupHub() {
                     <Button size="icon" variant="ghost" className="h-7 w-7" aria-label="시간대 삭제" onClick={() => removeSlot(slot)}><Trash2 className="w-3 h-3" /></Button>
                   </div>
                 </div>
+
+                {timeEdit?.id === slot.id && (
+                  <div className="rounded-md bg-muted/50 p-3 space-y-2">
+                    <div className="flex flex-wrap items-end gap-2">
+                      <div className="space-y-1">
+                        <Label htmlFor={`time-start-${slot.id}`} className="text-xs">변경할 시작 시간</Label>
+                        <Input id={`time-start-${slot.id}`} type="time" value={timeEdit.start} className="h-8 w-36"
+                          disabled={timeMutation.isPending} onChange={e => setTimeEdit({ ...timeEdit, start: e.target.value })} />
+                      </div>
+                      <div className="space-y-1">
+                        <Label htmlFor={`time-end-${slot.id}`} className="text-xs">변경할 끝 시간 (선택)</Label>
+                        <Input id={`time-end-${slot.id}`} type="time" value={timeEdit.end} className="h-8 w-36"
+                          disabled={timeMutation.isPending} onChange={e => setTimeEdit({ ...timeEdit, end: e.target.value })} />
+                      </div>
+                      <Button size="sm" disabled={timeMutation.isPending} onClick={() => timeMutation.mutate({ slot, start: timeEdit.start, end: timeEdit.end })}>
+                        {timeMutation.isPending ? '저장 중…' : '시간 저장'}
+                      </Button>
+                      <Button size="sm" variant="ghost" disabled={timeMutation.isPending} onClick={() => setTimeEdit(null)}>취소</Button>
+                    </div>
+                    <p className="text-xs text-muted-foreground">신청자와 정원은 그대로 유지되며, 신청 링크에도 변경된 시간이 표시됩니다.</p>
+                    {(slot.confirmed_at || slot.entries.some(en => en.confirmed_at)) && (
+                      <p className="text-xs text-destructive">이미 생성된 수업일지의 시간은 바뀌지 않습니다. 수업일지는 별도로 확인해 주세요.</p>
+                    )}
+                  </div>
+                )}
 
                 {slot.entries.map((en, i) => (
                   <div key={en.id} className="flex flex-wrap items-center gap-2 text-xs">

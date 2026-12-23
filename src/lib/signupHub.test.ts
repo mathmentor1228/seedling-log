@@ -1,9 +1,21 @@
 import { describe, expect, it } from 'vitest';
-import { autoMatchStudent, dateLabel, directAddCheck, roomSpan, seatsLeft, shiftDate, timeOptions, todayKst } from './signupHub';
+import { autoMatchStudent, dateLabel, directAddCheck, roomSpan, seatsLeft, shiftDate, signupTimeError, timeOptions, todayKst } from './signupHub';
 
 const roster = [{ id: 'a', name: '가상학생_M' }, { id: 'b', name: '가상둘' }, { id: 'c', name: '가상둘_H' }];
 
 describe('신청·임시 배정 규칙', () => {
+  it('신청 시간은 30분 간격에 제한하지 않는다', () => {
+    expect(signupTimeError('17:10', '18:45')).toBeNull();
+    expect(signupTimeError('17:10', '')).toBeNull();
+  });
+
+  it('잘못된 시간이나 시작보다 이른 종료 시간은 저장하지 않는다', () => {
+    expect(signupTimeError('', '18:00')).not.toBeNull();
+    expect(signupTimeError('25:00', '')).not.toBeNull();
+    expect(signupTimeError('17:00', '17:00')).not.toBeNull();
+    expect(signupTimeError('18:00', '17:00')).not.toBeNull();
+  });
+
   it('정원이 찬 시간대에는 직접 추가도 막는다', () => {
     const slot = { capacity: 2, entries: [{ student_id: 'x', student_name: '하나' }, { student_id: null, student_name: '둘' }] };
     expect(seatsLeft(slot)).toBe(0);
