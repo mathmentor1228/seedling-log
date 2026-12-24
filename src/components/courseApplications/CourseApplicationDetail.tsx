@@ -6,7 +6,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
-import { sameStudentName, type CourseApplication } from '@/lib/courseApplications';
+import { regularLabel, sameStudentName, type CourseApplication } from '@/lib/courseApplications';
 import type { ApplicationInfo } from '@/lib/courseGroups';
 
 export type StudentRow = { id: string; name: string; school: string | null; grade: string | null; enrollment_status: string | null };
@@ -14,8 +14,8 @@ export type PatchFn = (patch: Partial<CourseApplication>, done: string) => void;
 
 const won = (n: number | null | undefined) => (n === null || n === undefined ? '-' : `${n.toLocaleString('ko-KR')}원`);
 
-export function CourseApplicationDetail({ app, info, students, onPatch, saving }: {
-  app: CourseApplication; info?: ApplicationInfo; students: StudentRow[];
+export function CourseApplicationDetail({ app, info, students, onPatch, saving, onEdit }: {
+  onEdit?: () => void; app: CourseApplication; info?: ApplicationInfo; students: StudentRow[];
   onPatch: (patch: Partial<CourseApplication>, done: string) => void; saving: boolean;
 }) {
   const [note, setNote] = useState(app.admin_note || '');
@@ -92,12 +92,19 @@ export function CourseApplicationDetail({ app, info, students, onPatch, saving }
         </div>
       )}
       <div className="space-y-2">
-        <div className="text-xs font-medium text-muted-foreground">신청 내용 전문</div>
+        <div className="flex items-center justify-between gap-2"><div className="text-xs font-medium text-muted-foreground">신청 내용 전문</div>{onEdit && <Button size="sm" variant="outline" disabled={saving} onClick={onEdit}>내용 수정</Button>}</div>
         <pre className="max-h-80 overflow-auto whitespace-pre-wrap rounded-md border border-border bg-background/60 p-3 text-sm font-sans">{app.summary_text}</pre>
         <div className="text-xs text-muted-foreground">
           신청자 {app.applicant || '미기재'} · 형제 할인 {app.sibling ? '체크' : '없음'} · 특강비 합계 {won(app.special_total)}
         </div>
       </div>
+      {app.original_submission && <details className="md:col-span-2 rounded-md border p-3"><summary className="cursor-pointer text-sm font-medium">수정 전 최초 원본 보기</summary><div className="mt-2 text-sm">{app.original_submission.student_name} · {app.original_submission.grade} · {app.original_submission.phone}</div><div className="mt-2 space-y-1 text-sm text-muted-foreground">
+          <div>신청자: {app.original_submission.applicant || '미기재'}</div>
+          <div>정규 수업: {(app.original_submission.regular || []).map(r => `${regularLabel(r)}${r.time ? ` · ${r.time}` : ''}${r.price !== null ? ` · ${won(r.price)}` : ''}`).join(' / ') || '없음'}</div>
+          <div>특강: {(app.original_submission.special || []).map(r => `${r.name} · ${won(r.price)}`).join(' / ') || '없음'}</div>
+          <div>러닝메이트: {app.original_submission.running_mate ? '신청' : '없음'} · 형제 할인: {app.original_submission.sibling ? '체크' : '없음'}</div>
+          <div>한 달 수강료: {won(app.original_submission.monthly_total)} · 특강비 합계: {won(app.original_submission.special_total)}</div>
+        </div><pre className="mt-2 whitespace-pre-wrap text-sm font-sans">{app.original_submission.summary_text}</pre></details>}
       <div className="space-y-3">
         <div className="space-y-1.5">
           <label htmlFor={`note-${app.id}`} className="text-xs font-medium text-muted-foreground">원장 메모</label>

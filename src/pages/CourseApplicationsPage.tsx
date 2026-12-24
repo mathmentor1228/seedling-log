@@ -15,12 +15,13 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { CourseApplicationDetail as Detail, type StudentRow } from '@/components/courseApplications/CourseApplicationDetail';
+import { CourseApplicationEditor } from '@/components/courseApplications/CourseApplicationEditor';
 import { CourseRosterView } from '@/components/courseApplications/CourseRosterView';
 import { NEW_COURSE_APPLICATIONS_KEY } from '@/hooks/useNewCourseApplications';
 import {
   COURSE_GRADES, COURSE_STATUSES, REGULAR_SUBJECTS, SUBJECT_FILTERS, applicationsToCsv,
   filterApplications, regularLabel, summarizeApplications,
-  type CourseApplication, type CourseStatus,
+  COURSE_SEASON, type CourseApplication, type CourseApplicationInput, type CourseStatus,
 } from '@/lib/courseApplications';
 import { resolveApplications } from '@/lib/courseGroups';
 import { buildRoster, rosterToCsv, studentRosterRows } from '@/lib/courseRoster';
@@ -61,6 +62,7 @@ function Stat({ label, value }: { label: string; value: number }) {
 function CourseApplications() {
   const queryClient = useQueryClient();
   const [params, setParams] = useSearchParams();
+  const [editor, setEditor] = useState<{ app: CourseApplication | null } | null>(null);
   const [openId, setOpenId] = useState<string | null>(null);
   const filters = { grade: params.get('grade') || '', subject: params.get('subject') || '', status: params.get('status') || '', q: params.get('q') || '' };
   const setFilter = (key: string, value: string) => setParams((prev) => {
@@ -72,9 +74,13 @@ function CourseApplications() {
   const apps = useQuery({
     queryKey: LIST_KEY,
     queryFn: async () => {
-      const { data, error } = await supabase.from('course_applications').select('*').order('created_at', { ascending: false }).limit(2000);
-      if (error) throw error;
-      return (data || []) as unknown as CourseApplication[];
+      const rows: CourseApplication[] = [];
+      for (let offset = 0; ; ) {
+        const { data, error } = await supabase.from('course_applications').select('*').order('created_at', { ascending: false }).order('id').range(offset, offset + 499);
+        if (error) throw error;
+        if (!data?.length) return rows;
+        rows.push(...data as unknown as CourseApplication[]); offset += data.length;
+      }
     },
   });
   const students = useQuery({
@@ -100,6 +106,31 @@ function CourseApplications() {
     onError: (e: any) => toast.error(`저장하지 못했어요: ${e.message || e}`),
   });
 
+  const saveContent = useMutation({
+    mutationFn: async ({ app, data }: { app: CourseApplication | null; data: CourseApplicationInput }) => {
+      if (app) {
+        const { data: saved, error } = await supabase.from('course_applications').update(data as any).eq('id', app.id)
+          .eq('student_name', app.student_name).eq('phone', app.phone).eq('grade', app.grade)
+          .eq('summary_text', app.summary_text).eq('regular', JSON.stringify(app.regular)).eq('special', JSON.stringify(app.special))
+          .eq('running_mate', app.running_mate).eq('sibling', app.sibling)
+          .filter('applicant', app.applicant === null ? 'is' : 'eq', app.applicant ?? 'null')
+          .filter('monthly_total', app.monthly_total === null ? 'is' : 'eq', app.monthly_total ?? 'null')
+          .filter('special_total', app.special_total === null ? 'is' : 'eq', app.special_total ?? 'null')
+          .select('id').single();
+        if (error || !saved) throw new Error('저장하지 못했어요. 다른 변경이 있었을 수 있으니 새로고침 후 다시 확인해 주세요.');
+      } else {
+        const { error } = await supabase.from('course_applications').insert({ ...data, season: COURSE_SEASON, added_by_admin: true } as any).select('id').single();
+        if (error) throw error;
+      }
+    },
+    onSuccess: (_d, v) => {
+      toast.success(v.app ? '신청 내용을 수정했어요. 최초 원본은 보존됩니다.' : '새 신청서를 추가했어요');
+      setEditor(null);
+      queryClient.invalidateQueries({ queryKey: LIST_KEY });
+      queryClient.invalidateQueries({ queryKey: NEW_COURSE_APPLICATIONS_KEY });
+    },
+  });
+
   const all = apps.data || [];
   // 기준 신청은 학년 거르기 전에, 전체 신청에서 고른다
   const resolved = useMemo(() => resolveApplications(all), [all]);
@@ -119,9 +150,10 @@ function CourseApplications() {
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h1 className="text-xl font-semibold">수강신청 현황</h1>
-          <p className="text-sm text-muted-foreground">안내 페이지에서 "신청하기"로 들어온 2027 수강신청이에요.</p>
+          <p className="text-sm text-muted-foreground">2027 신청서를 확인하고, 내용을 수정하거나 새 신청서를 직접 추가할 수 있어요.</p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
+          <Button size="sm" onClick={() => setEditor({ app: null })}>새 신청서 추가</Button>
           <Button variant="outline" size="sm" className="gap-1.5" onClick={() => { apps.refetch(); queryClient.invalidateQueries({ queryKey: NEW_COURSE_APPLICATIONS_KEY }); }}>
             <RefreshCw className="h-4 w-4" />새로고침
           </Button>
@@ -225,6 +257,8 @@ function CourseApplications() {
                         <TableCell className="font-medium">
                           <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1">
                           <span className="whitespace-nowrap">{app.student_name}</span>
+                          {app.added_by_admin && <Badge variant="outline">원장 직접 추가</Badge>}
+                          {app.original_submission && <Badge variant="outline">원장 수정</Badge>}
                           {app.applicant && <span className="text-xs font-normal text-muted-foreground">{app.applicant}</span>}
                           {app.student_id && <Badge variant="outline" className="whitespace-nowrap">재원생</Badge>}
                           {info?.needsIdentityCheck && <Badge variant="outline" className="whitespace-nowrap border-amber-500/40 text-amber-300">동일인 확인 필요</Badge>}
@@ -244,7 +278,7 @@ function CourseApplications() {
                         <TableRow className="hover:bg-transparent">
                           <TableCell colSpan={10} className="bg-muted/20 p-0">
                             <Detail key={app.id + (app.admin_note || '')} app={app} info={info} students={students.data || []} saving={patch.isPending}
-                              onPatch={(p, done) => patch.mutate({ id: app.id, patch: p, done })} />
+                              onEdit={() => setEditor({ app })} onPatch={(p, done) => patch.mutate({ id: app.id, patch: p, done })} />
                           </TableCell>
                         </TableRow>
                       )}
@@ -258,9 +292,11 @@ function CourseApplications() {
       </Card>
       )}
 
+      {editor && <CourseApplicationEditor app={editor.app} saving={saveContent.isPending} onClose={() => setEditor(null)} onSave={data => saveContent.mutateAsync({ app: editor.app, data })} />}
+
       {view === 'roster' && !apps.isLoading && !apps.isError && (
         <CourseRosterView grades={rosterGrades} rows={rosterRows} info={resolved.info} students={students.data || []} saving={patch.isPending}
-          onPatch={(id, p, done) => patch.mutate({ id, patch: p, done })} />
+          onEdit={(app) => setEditor({ app })} onPatch={(id, p, done) => patch.mutate({ id, patch: p, done })} />
       )}
     </div>
   );

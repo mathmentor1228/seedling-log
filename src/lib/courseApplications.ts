@@ -4,6 +4,8 @@ export * from '../../supabase/functions/course-apply/validate';
 import type { CourseGrade, CourseStatus, RegularItem, SpecialItem } from '../../supabase/functions/course-apply/validate';
 
 export type CourseApplication = {
+  original_submission?: CourseApplication | null;
+  added_by_admin?: boolean;
   id: string;
   created_at: string;
   season: string;

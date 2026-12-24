@@ -323,6 +323,13 @@
       "when": 1797315056609,
       "tag": "0045_tuition_dday_exclusion_policy_plan",
       "breakpoints": true
+    },
+    {
+      "idx": 46,
+      "version": "7",
+      "when": 1798103607594,
+      "tag": "0046_course_application_admin_edit",
+      "breakpoints": true
     }
   ]
 }

@@ -1055,12 +1055,14 @@ export type Database = {
       }
       course_applications: {
         Row: {
+          added_by_admin: boolean
           admin_note: string | null
           applicant: string | null
           created_at: string
           grade: string
           id: string
           monthly_total: number | null
+          original_submission: Json | null
           phone: string
           regular: NonNullable<Json>
           running_mate: boolean
@@ -1075,12 +1077,14 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          added_by_admin?: boolean
           admin_note?: string | null
           applicant?: string | null
           created_at?: string
           grade: string
           id?: string
           monthly_total?: number | null
+          original_submission?: Json | null
           phone: string
           regular?: NonNullable<Json>
           running_mate?: boolean
@@ -1094,12 +1098,14 @@ export type Database = {
           summary_text: string
         }
         Update: {
+          added_by_admin?: boolean
           admin_note?: string | null
           applicant?: string | null
           created_at?: string
           grade?: string
           id?: string
           monthly_total?: number | null
+          original_submission?: Json | null
           phone?: string
           regular?: NonNullable<Json>
           running_mate?: boolean

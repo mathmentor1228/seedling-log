@@ -32,8 +32,9 @@ function Flags({ info }: { info?: ApplicationInfo }) {
   );
 }
 
-export function CourseRosterView({ grades, rows, info, students, saving, onPatch }: {
+export function CourseRosterView({ grades, rows, info, students, saving, onPatch, onEdit }: {
   grades: RosterGrade[]; rows: StudentRosterRow[]; info: Map<string, ApplicationInfo>; students: StudentRow[]; saving: boolean;
+  onEdit?: (app: CourseApplication) => void;
   onPatch: (id: string, patch: Partial<CourseApplication>, done: string) => void;
 }) {
   // 어느 카드에서 누구를 펼쳤는지 (같은 아이가 여러 카드에 있어도 누른 카드만 펼친다)
@@ -100,7 +101,7 @@ export function CourseRosterView({ grades, rows, info, students, saving, onPatch
                     {opened && (
                       <div className="rounded-md border border-border bg-muted/20">
                         <CourseApplicationDetail key={opened.id + (opened.admin_note || '')} app={opened} info={info.get(opened.id)} students={students} saving={saving}
-                          onPatch={(p, done) => onPatch(opened.id, p, done)} />
+                          onEdit={onEdit ? () => onEdit(opened) : undefined} onPatch={(p, done) => onPatch(opened.id, p, done)} />
                       </div>
                     )}
                   </CardContent>
