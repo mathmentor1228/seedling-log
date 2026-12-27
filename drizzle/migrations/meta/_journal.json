@@ -337,6 +337,13 @@
       "when": 1798392516596,
       "tag": "0047_tuition_events_reason_log",
       "breakpoints": true
+    },
+    {
+      "idx": 48,
+      "version": "7",
+      "when": 1798392828673,
+      "tag": "0048_report_templates_staff_read",
+      "breakpoints": true
     }
   ]
 }
