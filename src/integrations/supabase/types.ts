@@ -4220,6 +4220,165 @@ export type Database = {
         }
         Relationships: []
       }
+      mb_homework_submissions: {
+        Row: {
+          created_at: string
+          id: string
+          local_key: string
+          nowork_nos: number[]
+          step: number
+          student_id: string
+          submitted_date: string
+          submitted_label: string | null
+          total: number
+          unit: string
+          unread_nos: number[]
+          wrong_nos: number[]
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          id?: string
+          local_key: string
+          nowork_nos?: number[]
+          step: number
+          student_id: string
+          submitted_date: string
+          submitted_label?: string | null
+          total: number
+          unit: string
+          unread_nos?: number[]
+          wrong_nos?: number[]
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          local_key?: string
+          nowork_nos?: number[]
+          step?: number
+          student_id?: string
+          submitted_date?: string
+          submitted_label?: string | null
+          total?: number
+          unit?: string
+          unread_nos?: number[]
+          wrong_nos?: number[]
+        }
+        Relationships: [
+          {
+            foreignKeyName: "mb_homework_submissions_student_id_fkey"
+            columns: ["student_id"]
+            isOneToOne: false
+            referencedRelation: "students"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      mb_issues: {
+        Row: {
+          created_at: string
+          graded: boolean
+          id: string
+          issue_date: string
+          issue_no: number
+          item_ids: string[]
+          local_key: string
+          mode: string
+          reasons: string[]
+          student_id: string
+          wrong_nos: number[]
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          graded?: boolean
+          id?: string
+          issue_date: string
+          issue_no: number
+          item_ids?: string[]
+          local_key: string
+          mode: string
+          reasons?: string[]
+          student_id: string
+          wrong_nos?: number[]
+        }
+        Update: {
+          created_at?: string
+          graded?: boolean
+          id?: string
+          issue_date?: string
+          issue_no?: number
+          item_ids?: string[]
+          local_key?: string
+          mode?: string
+          reasons?: string[]
+          student_id?: string
+          wrong_nos?: number[]
+        }
+        Relationships: [
+          {
+            foreignKeyName: "mb_issues_student_id_fkey"
+            columns: ["student_id"]
+            isOneToOne: false
+            referencedRelation: "students"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      mb_wrong_events: {
+        Row: {
+          created_at: string
+          event_date: string
+          id: string
+          item_id: string | null
+          local_key: string
+          n: number
+          q_type: string
+          ref: string | null
+          resolved_issue: number | null
+          src: string
+          student_id: string
+          unit: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          event_date: string
+          id?: string
+          item_id?: string | null
+          local_key: string
+          n?: number
+          q_type: string
+          ref?: string | null
+          resolved_issue?: number | null
+          src: string
+          student_id: string
+          unit: string
+        }
+        Update: {
+          created_at?: string
+          event_date?: string
+          id?: string
+          item_id?: string | null
+          local_key?: string
+          n?: number
+          q_type?: string
+          ref?: string | null
+          resolved_issue?: number | null
+          src?: string
+          student_id?: string
+          unit?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "mb_wrong_events_student_id_fkey"
+            columns: ["student_id"]
+            isOneToOne: false
+            referencedRelation: "students"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       mentor_map_request_events: {
         Row: {
           actor_id: string | null
