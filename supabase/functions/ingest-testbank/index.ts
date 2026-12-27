@@ -16,8 +16,10 @@ const strs = (a: unknown) => (Array.isArray(a) ? a.map(String) : []);
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders });
-  const secret = Deno.env.get('TESTBANK_SECRET') ?? '';
-  if (!secret || (req.headers.get('x-testbank-secret') ?? '') !== secret) return json({ error: 'Unauthorized' }, 401);
+  // 붙여 넣기로 생긴 앞뒤 공백과 줄바꿈은 무시하고 비교한다. 시크릿이 비어 있는 것(설정 누락)과 값이 다른 것을 구분해 알린다.
+  const secret = (Deno.env.get('TESTBANK_SECRET') ?? '').trim();
+  if (!secret) return json({ error: 'TESTBANK_SECRET is not set' }, 500);
+  if ((req.headers.get('x-testbank-secret') ?? '').trim() !== secret) return json({ error: 'Unauthorized' }, 401);
   const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
   const body = await req.json().catch(() => null);
   if (!body || !Array.isArray(body.students)) return json({ error: 'students required' }, 400);
