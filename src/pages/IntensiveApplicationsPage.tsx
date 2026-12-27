@@ -1,4 +1,5 @@
 // INTENSIVE-APPLY-V2: 여름방학 특강 신청 현황 + 학생 연결 + 수업료 합산
+import { changeBill } from '@/lib/tuitionLedgerApi';
 import { useEffect, useMemo, useState } from 'react';
 import { ProtectedRoute } from '@/components/ProtectedRoute';
 import { supabase } from '@/integrations/supabase/client';
@@ -114,7 +115,7 @@ ${getLink()}
       // 해당 학생의 해당월 billing_schedules 존재 여부 확인
       const { data: rows, error: fetchErr } = await db
         .from('billing_schedules')
-        .select('id, base_amount, discount_amount, extra_amount, extra_memo')
+        .select('id, base_amount, discount_amount, extra_amount, extra_memo, final_amount, status')
         .eq('student_id', app.student_id)
         .eq('billing_month', billingMonth);
       if (fetchErr) throw fetchErr;
@@ -132,12 +133,8 @@ ${getLink()}
         : `여름특강료 ${Number(app.fee).toLocaleString()}원`;
       const newFinal = Number(target.base_amount) - Number(target.discount_amount || 0) + newExtra;
 
-      const { error: upErr } = await db.from('billing_schedules').update({
-        extra_amount: newExtra,
-        extra_memo: memo,
-        final_amount: newFinal,
-      }).eq('id', target.id);
-      if (upErr) throw upErr;
+      const saved = await changeBill(target, { extra_amount: newExtra, extra_memo: memo, final_amount: newFinal }, `특강료 ${Number(app.fee).toLocaleString()}원 합산`);
+      if (!saved) throw new Error('그사이 청구가 바뀌었습니다. 다시 눌러 주세요');
 
       const { error: markErr } = await db.from('intensive_applications').update({
         billed_month: billingMonth,
@@ -156,17 +153,14 @@ ${getLink()}
     if (!window.confirm(`${app.child_name} — ${app.billed_month} 특강료 합산을 취소할까요?`)) return;
     try {
       const { data: rows } = await db.from('billing_schedules')
-        .select('id, base_amount, discount_amount, extra_amount')
+        .select('id, base_amount, discount_amount, extra_amount, final_amount, status')
         .eq('student_id', app.student_id).eq('billing_month', app.billed_month);
       const target = rows?.[0];
       if (target) {
         const newExtra = Math.max(0, Number(target.extra_amount || 0) - Number(app.fee || 0));
         const newFinal = Number(target.base_amount) - Number(target.discount_amount || 0) + newExtra;
-        await db.from('billing_schedules').update({
-          extra_amount: newExtra,
-          extra_memo: newExtra > 0 ? null : null,
-          final_amount: newFinal,
-        }).eq('id', target.id);
+        const saved = await changeBill(target, { extra_amount: newExtra, extra_memo: null, final_amount: newFinal }, `특강료 ${Number(app.fee || 0).toLocaleString()}원 합산 취소`);
+        if (!saved) throw new Error('그사이 청구가 바뀌었습니다. 다시 눌러 주세요');
       }
       await db.from('intensive_applications').update({
         billed_month: null, billed_at: null,

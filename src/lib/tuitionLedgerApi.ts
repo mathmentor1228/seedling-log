@@ -28,21 +28,25 @@ export async function monthlyFees(ids:string[],month:string):Promise<Record<stri
 export async function studentFeeOverrides(studentId: string): Promise<FeeOverride[]> {
   return allRows(() => supabase.from('student_fee_overrides').select('id,from_month,amount,note').eq('student_id', studentId).order('from_month', { ascending: false }).order('id'));
 }
-export async function recalculatePendingBillings(month: string): Promise<{ changed: number; skipped: number }> {
+export interface BillChanges { base_amount?: number; discount_amount?: number; extra_amount?: number; extra_memo?: string | null; final_amount?: number; late_fee?: number; memo?: string | null; status?: string }
+// Saves the bill and its 원비 기록 together. False means the bill changed since it was read (nothing saved).
+export async function changeBill(bill: Record<string, any>, changes: BillChanges, reason: string): Promise<boolean> {
+  const expected = Object.fromEntries(['base_amount', 'discount_amount', 'extra_amount', 'final_amount', 'status'].map(key => [key, bill[key] ?? null]));
+  const { data, error } = await supabase.rpc('change_tuition_bill', { p_bill_id: bill.id, p_changes: changes as any, p_expected: expected, p_reason: reason });
+  if (error) throw new Error(error.message || '청구를 수정하지 못했습니다');
+  return data === true;
+}
+export async function recalculatePendingBillings(month: string, reason: string): Promise<{ changed: number; skipped: number }> {
   const rows = await allRows(() => supabase.from('billing_schedules').select('*').eq('billing_month', month).eq('status', 'pending').order('id'));
   const fees = await monthlyFees([...new Set<string>(rows.map(row => row.student_id))], month);
   const changes = pendingRepriceChanges(rows, fees, month);
   let changed = 0, skipped = 0;
   for (const change of changes) {
-    const { row } = change;
-    // Recheck status and amounts in the write itself; preserve concurrent payments/edits.
-    let query = supabase.from('billing_schedules').update({ base_amount: change.base_amount, final_amount: change.final_amount })
-      .eq('id', row.id).eq('billing_month', month).eq('status', 'pending')
-      .eq('base_amount', row.base_amount).eq('final_amount', row.final_amount).eq('discount_amount', row.discount_amount);
-    query = row.extra_amount == null ? query.is('extra_amount', null) : query.eq('extra_amount', row.extra_amount);
-    const { data, error } = await query.select('id');
-    if (error) throw new Error(`${changed}건 변경 후 중단됐습니다. 청구 목록을 확인하고 다시 시도해주세요`);
-    if (data?.length) changed += data.length; else skipped++;
+    let ok: boolean;
+    // The write itself rechecks status and amounts; concurrent payments/edits are preserved.
+    try { ok = await changeBill(change.row, { base_amount: change.base_amount, final_amount: change.final_amount }, reason); }
+    catch { throw new Error(`${changed}건 변경 후 중단됐습니다. 청구 목록을 확인하고 다시 시도해주세요`); }
+    if (ok) changed++; else skipped++;
   }
   return { changed, skipped };
 }
@@ -110,18 +114,16 @@ export async function overpaymentCheck(studentId:string,month:string,amount:numb
   const required=billings.length?billings.reduce((sum,b)=>sum+Number(b.final_amount),0):(await monthlyFees([studentId],month))[studentId] ?? 0;
   return paymentExcess(required,paidForMonth(payments.filter(p=>p.id!==excludePaymentId),studentId,month),amount);
 }
-export async function recordManualPayment(input:{student_id:string;billing_month:string;amount:number;paid_date:string;payment_method:string;memo:string|null;recorded_by?:string|null}) {
-  const {data:billings,error:billError}=await supabase.from('billing_schedules').select('id').eq('student_id',input.student_id).eq('billing_month',input.billing_month).neq('status','cancelled').order('id').limit(1);
-  if(billError) throw billError;
-  const {error}=await supabase.from('payment_records').insert({...input,billing_schedule_id:billings?.[0]?.id || null,source:'수기',matched_by:'manual'});
-  if(error) throw error;
+// Payment, its 원비 기록, the memo reason and the office card are saved in one transaction.
+export async function recordManualPayment(input:{student_id:string;billing_month:string;amount:number;paid_date:string;payment_method:string;memo:string|null;reason:string}) {
+  const {error}=await supabase.rpc('record_tuition_payment',{p_student_id:input.student_id,p_billing_month:input.billing_month,p_amount:input.amount,p_paid_date:input.paid_date,p_payment_method:input.payment_method,p_memo:input.memo||'',p_reason:input.reason});
+  if(error) throw new Error(error.message || '납부를 저장하지 못했습니다');
   // A reconciliation failure must not invite duplicate payment insertion.
   try { await syncStudentBilling(input.student_id,input.billing_month); return null; } catch { return '납부는 저장됐지만 청구 상태 확인이 필요합니다'; }
 }
 export async function cancelPayment(p:any,note?:string) {
-  const {data,error}=await supabase.from('payment_records').update({canceled_at:new Date().toISOString(),...(note?{review_note:note}:{})}).eq('id',p.id).is('canceled_at',null).select('id').maybeSingle();
-  if(error) throw error;
-  if(!data) throw new Error('이미 취소되었거나 취소할 수 없는 납부입니다');
+  const {error}=await supabase.rpc('cancel_tuition_payment',{p_payment_id:p.id,p_note:note||''});
+  if(error) throw new Error(error.message || '납부를 취소하지 못했습니다');
   const month=paymentMonth(p);
   if(month) { try {await syncStudentBilling(p.student_id,month);} catch {return '취소는 저장됐지만 청구 상태 확인이 필요합니다';} }
   return null;
@@ -149,8 +151,8 @@ export async function loadFeeSyncData(studentId:string) {
   ]);
   return {bills,payments};
 }
-export async function applyFeeChange(studentId:string,fromMonth:string,newTotal:number):Promise<number> {
-  const {data,error}=await supabase.rpc('apply_fee_change',{p_student_id:studentId,p_from_month:fromMonth,p_new_total:newTotal});
+export async function applyFeeChange(studentId:string,fromMonth:string,newTotal:number,reason:string):Promise<number> {
+  const {data,error}=await supabase.rpc('apply_fee_change_with_reason',{p_student_id:studentId,p_from_month:fromMonth,p_new_total:newTotal,p_reason:reason});
   if(error) throw new Error(error.message || '원비 변경을 청구에 반영하지 못했습니다');
   return Number(data ?? 0);
 }
@@ -192,8 +194,8 @@ export async function loadAmountMismatchReviews() {
   const bills=ids.length&&months.length?await allRows(()=>supabase.from('billing_schedules').select('id,student_id,billing_month,status,final_amount').in('student_id',ids).in('billing_month',months).order('id')):[];
   return {payments,bills};
 }
-export async function acceptPaymentAmount(paymentId:string):Promise<string> {
-  const {data,error}=await supabase.rpc('accept_payment_amount',{p_payment_id:paymentId});
+export async function acceptPaymentAmount(paymentId:string,reason:string):Promise<string> {
+  const {data,error}=await supabase.rpc('accept_payment_amount_with_reason',{p_payment_id:paymentId,p_reason:reason});
   if(error) throw new Error(error.message || '청구 금액을 수정하지 못했습니다');
   return data as string;
 }

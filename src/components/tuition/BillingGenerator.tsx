@@ -13,7 +13,10 @@ import { toast } from 'sonner';
 import { Loader2, Plus, Zap, Pencil, RefreshCw } from 'lucide-react';
 import { format } from 'date-fns';
 import { getTodayKST } from '@/lib/utils';
-import { allRows, recalculatePendingBillings } from '@/lib/tuitionLedgerApi';
+import { allRows, changeBill, recalculatePendingBillings } from '@/lib/tuitionLedgerApi';
+import { AMOUNT_REASONS, RECEIPT_REASONS, billEditNeedsReason, editedBillAmount } from '@/lib/tuitionEvents';
+import { ReasonField } from './ReasonField';
+import { ReasonDialog } from './ReasonDialog';
 import { useAuth } from '@/lib/auth';
 import { billingDisplayStatus, LEDGER_START } from '@/lib/tuitionLedger';
 import { currentTuitionMonth, MonthInput } from './LedgerControls';
@@ -46,6 +49,8 @@ export function BillingGenerator() {
   const [editMemo, setEditMemo] = useState('');
   const [editLateFee, setEditLateFee] = useState('0');
   const [editStatus, setEditStatus] = useState('pending');
+  const [editReason, setEditReason] = useState('');
+  const [recalcOpen, setRecalcOpen] = useState(false);
 
   useEffect(() => { loadBillings(); }, [selectedMonth, revision]);
 
@@ -69,16 +74,16 @@ export function BillingGenerator() {
     finally { setGenerating(false); }
   };
 
-  const recalculate = async () => {
+  const recalculate = async (reason: string) => {
     if (role !== 'admin' || recalculating || selectedMonth < LEDGER_START) return;
     const month = selectedMonth;
     setRecalculating(true); setRecalculationResult('');
     try {
-      const result = await recalculatePendingBillings(month);
+      const result = await recalculatePendingBillings(month, reason);
       const message = `${month} 대기 청구 ${result.changed}건 변경${result.skipped ? ` · 처리 중 변경된 ${result.skipped}건 제외` : ''}`;
       setRecalculationResult(message); toast.success(message);
     } catch (err) { toast.error(err instanceof Error ? err.message : '대기 청구 다시 계산 실패'); }
-    finally { changed(); setRecalculating(false); }
+    finally { changed(); setRecalculating(false); setRecalcOpen(false); }
   };
 
   const openEdit = (item: any) => {
@@ -90,32 +95,26 @@ export function BillingGenerator() {
     setEditMemo(item.memo || '');
     setEditLateFee(String(item.late_fee));
     setEditStatus(item.status);
+    setEditReason('');
   };
 
+  const [editSaving, setEditSaving] = useState(false);
+  const editFinal = editItem ? editedBillAmount(editItem, Number(editDiscount) || 0, Number(editExtra) || 0) : 0;
+  const needsReason = editItem ? billEditNeedsReason(editItem, { finalAmount: editFinal, status: editStatus }) : { amount: false, paid: false };
   const saveEdit = async () => {
-    if (!editItem || isHistorical) return;
-    const discount = Number(editDiscount) || 0;
-    const extra = Number(editExtra) || 0;
-    const lateFee = Number(editLateFee) || 0;
-    const finalAmount = Number(editItem.base_amount) - discount + extra;
-
-    const { error } = await supabase
-      .from('billing_schedules')
-      .update({
-        discount_amount: discount,
-        extra_amount: extra,
-        extra_memo: editExtraMemo || null,
-        final_amount: finalAmount,
-        late_fee: lateFee,
-        memo: editMemo || null,
-        status: editStatus,
-      } as any)
-      .eq('id', editItem.id);
-
-    if (error) { toast.error('수정 실패'); return; }
-    toast.success('청구 수정 완료');
-    setEditItem(null);
-    loadBillings();
+    if (!editItem || isHistorical || editSaving) return;
+    if ((needsReason.amount || needsReason.paid) && !editReason.trim()) { toast.error('사유를 입력해 주세요'); return; }
+    setEditSaving(true);
+    try {
+      const saved = await changeBill(editItem, {
+        discount_amount: Number(editDiscount) || 0, extra_amount: Number(editExtra) || 0, extra_memo: editExtraMemo || null,
+        final_amount: editFinal, late_fee: Number(editLateFee) || 0, memo: editMemo || null, status: editStatus,
+      }, editReason.trim());
+      if (!saved) { toast.error('그사이 청구가 바뀌었습니다. 새 내용을 확인하고 다시 수정해 주세요'); setEditItem(null); loadBillings(); return; }
+      toast.success('청구 수정 완료');
+      setEditItem(null); changed();
+    } catch (err) { toast.error(err instanceof Error ? err.message : '수정 실패'); }
+    finally { setEditSaving(false); }
   };
 
   return (
@@ -126,7 +125,7 @@ export function BillingGenerator() {
           {generating ? <Loader2 className="w-4 h-4 animate-spin" /> : <Zap className="w-4 h-4" />}
           자동 청구 생성
         </Button>}
-        {!isHistorical && role === 'admin' && <Button variant="outline" onClick={recalculate} disabled={recalculating || generating || loading} className="gap-1.5">
+        {!isHistorical && role === 'admin' && <Button variant="outline" onClick={() => setRecalcOpen(true)} disabled={recalculating || generating || loading} className="gap-1.5">
           {recalculating ? <Loader2 className="w-4 h-4 animate-spin" /> : <RefreshCw className="w-4 h-4" />}대기 청구 다시 계산
         </Button>}
       </div>
@@ -191,8 +190,10 @@ export function BillingGenerator() {
         </CardContent>
       </Card>
 
+      <ReasonDialog open={recalcOpen} title={`${selectedMonth} 대기 청구 다시 계산`} description="안 낸 대기 청구를 현재 월 원비로 바꾸고, 바뀐 학생마다 이 사유를 남깁니다." presets={AMOUNT_REASONS} confirmLabel="다시 계산" onClose={() => setRecalcOpen(false)} onConfirm={recalculate} />
+
       <Dialog open={!isHistorical && !!editItem} onOpenChange={() => setEditItem(null)}>
-        <DialogContent className="max-w-sm">
+        <DialogContent className="max-h-[90vh] max-w-sm overflow-y-auto">
           <DialogHeader>
             <DialogTitle>청구 수정 - {(editItem as any)?.students?.name}</DialogTitle>
           </DialogHeader>
@@ -230,7 +231,9 @@ export function BillingGenerator() {
               <Label className="text-sm">메모</Label>
               <Textarea value={editMemo} onChange={e => setEditMemo(e.target.value)} rows={2} />
             </div>
-            <Button onClick={saveEdit} className="w-full">저장</Button>
+            {editItem && needsReason.amount && <p role="status" className="text-sm">최종금액 {Number(editItem.final_amount).toLocaleString()}원 → <b>{editFinal.toLocaleString()}원</b></p>}
+            {(needsReason.amount || needsReason.paid) && <ReasonField value={editReason} onChange={setEditReason} presets={needsReason.paid ? RECEIPT_REASONS : AMOUNT_REASONS} />}
+            <Button onClick={saveEdit} disabled={editSaving} className="w-full">저장</Button>
           </div>
         </DialogContent>
       </Dialog>

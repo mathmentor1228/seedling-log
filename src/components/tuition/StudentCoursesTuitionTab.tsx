@@ -20,6 +20,9 @@ import { MonthInput, currentTuitionMonth } from './LedgerControls';
 import { LEDGER_START, defaultFeeSyncMonth, feeSyncTargets, paymentMonth } from '@/lib/tuitionLedger';
 import { applyingFeeOverride, projectedMonthlyFee, type FeeOverride } from '@/lib/tuitionFeeOverrides';
 import { useAuth } from '@/lib/auth';
+import { useQueryClient } from '@tanstack/react-query';
+import { AMOUNT_REASONS, TUITION_EVENTS_KEY } from '@/lib/tuitionEvents';
+import { ReasonField } from './ReasonField';
 import { StudentFeeOverrideSection } from './StudentFeeOverrideSection';
 
 
@@ -70,6 +73,8 @@ export function StudentCoursesTuitionTab({ studentId, studentName, initialSyncMo
   const { role } = useAuth();
   const [feeSync, setFeeSync] = useState<{ bills: any[]; payments: any[] } | null>(null);
   const [feeSyncError, setFeeSyncError] = useState('');
+  const [feeReason, setFeeReason] = useState('');
+  const queryClient = useQueryClient();
   const [syncMonth, setSyncMonth] = useState(currentTuitionMonth());
 
   // 담당 선생님 변경(정산 기준일 포함) state
@@ -308,7 +313,7 @@ export function StudentCoursesTuitionTab({ studentId, studentName, initialSyncMo
   const openFeeEdit = (c: any) => {
     setFeeEditCourse(c);
     setFeeEditValue(c.custom_monthly_fee != null ? String(c.custom_monthly_fee) : '');
-    setFeeSync(null); setFeeSyncError('');
+    setFeeSync(null); setFeeSyncError(''); setFeeReason('');
     loadFeeSyncData(studentId).then(data => {
       setFeeSync(data);
       setSyncMonth(initialSyncMonth && initialSyncMonth >= LEDGER_START ? initialSyncMonth : defaultFeeSyncMonth(data.bills, data.payments, currentTuitionMonth()));
@@ -322,6 +327,8 @@ export function StudentCoursesTuitionTab({ studentId, studentName, initialSyncMo
     return { ...projected, targets: feeSyncTargets(feeSync.bills, feeSync.payments, syncMonth, projected.total) };
   }, [feeEditCourse, feeSync, feeChanged, syncMonth, courses, editedFee, siblingCount, overrides, enrollmentStatus]);
 
+  const syncsBills = role === 'admin' && !!feePreview?.targets.length;
+
   const saveCustomFee = async () => {
     if (!feeEditCourse) return;
     const trimmed = feeEditValue.trim();
@@ -330,6 +337,7 @@ export function StudentCoursesTuitionTab({ studentId, studentName, initialSyncMo
       toast.error('올바른 금액을 입력해주세요');
       return;
     }
+    if (syncsBills && !feeReason.trim()) { toast.error('사유를 입력해 주세요'); return; }
     setFeeSaving(true);
     const { error } = await supabase
       .from('student_courses')
@@ -337,11 +345,12 @@ export function StudentCoursesTuitionTab({ studentId, studentName, initialSyncMo
       .eq('id', feeEditCourse.id);
     if (error) { setFeeSaving(false); toast.error('수강료 수정 실패'); return; }
     let syncNote = '';
-    if (role === 'admin' && feePreview && feePreview.targets.length > 0) {
+    if (syncsBills) {
       try {
         // Bills follow the authoritative monthly fee function, read after the course fee is saved.
         const total = (await monthlyFees([studentId], syncMonth))[studentId];
-        const n = await applyFeeChange(studentId, syncMonth, total);
+        const n = await applyFeeChange(studentId, syncMonth, total, feeReason.trim());
+        queryClient.invalidateQueries({ queryKey: [TUITION_EVENTS_KEY] });
         syncNote = ` · 미납 청구 ${n}건을 ${total.toLocaleString()}원으로 반영`;
       } catch (err) { toast.error(`수강료는 저장됐지만 청구 반영에 실패했습니다: ${err instanceof Error ? err.message : ''}`); }
     }
@@ -701,6 +710,7 @@ export function StudentCoursesTuitionTab({ studentId, studentName, initialSyncMo
               ) : <p className="text-xs text-muted-foreground" role="status">{syncMonth}부터 바뀌는 미납 청구가 없습니다 (월 원비 {feePreview.total.toLocaleString()}원)</p>}
               {role !== 'admin' && feePreview?.targets.length ? <p className="text-xs text-muted-foreground">청구 반영은 원장 계정에서만 됩니다.</p> : null}
               <p className="text-[11px] text-muted-foreground">완납·부분납·결제가 붙은 청구와 원장이 직접 고친 청구는 그대로 둡니다.</p>
+              {syncsBills && <ReasonField value={feeReason} onChange={setFeeReason} presets={AMOUNT_REASONS} />}
             </section>}
           </div>
           <DialogFooter className="gap-2">

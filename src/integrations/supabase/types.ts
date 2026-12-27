@@ -9503,6 +9503,74 @@ export type Database = {
           },
         ]
       }
+      tuition_events: {
+        Row: {
+          amount_after: number | null
+          amount_before: number | null
+          billing_month: string | null
+          billing_schedule_id: string | null
+          created_at: string
+          created_by: string | null
+          created_by_name: string
+          event_type: string
+          id: string
+          payment_record_id: string | null
+          reason: string
+          student_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          amount_after?: number | null
+          amount_before?: number | null
+          billing_month?: string | null
+          billing_schedule_id?: string | null
+          created_at?: string
+          created_by?: string | null
+          created_by_name?: string
+          event_type: string
+          id?: string
+          payment_record_id?: string | null
+          reason: string
+          student_id: string
+        }
+        Update: {
+          amount_after?: number | null
+          amount_before?: number | null
+          billing_month?: string | null
+          billing_schedule_id?: string | null
+          created_at?: string
+          created_by?: string | null
+          created_by_name?: string
+          event_type?: string
+          id?: string
+          payment_record_id?: string | null
+          reason?: string
+          student_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "tuition_events_billing_schedule_id_fkey"
+            columns: ["billing_schedule_id"]
+            isOneToOne: false
+            referencedRelation: "billing_schedules"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "tuition_events_payment_record_id_fkey"
+            columns: ["payment_record_id"]
+            isOneToOne: false
+            referencedRelation: "payment_records"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "tuition_events_student_id_fkey"
+            columns: ["student_id"]
+            isOneToOne: false
+            referencedRelation: "students"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       tuition_link_requests: {
         Row: {
           amount: number
@@ -10560,6 +10628,10 @@ export type Database = {
     }
     Functions: {
       accept_payment_amount: { Args: { p_payment_id: string }; Returns: string }
+      accept_payment_amount_with_reason: {
+        Args: { p_payment_id: string; p_reason: string }
+        Returns: string
+      }
       apply_due_office_task_student_sync: {
         Args: Record<PropertyKey, never>
         Returns: number
@@ -10568,6 +10640,15 @@ export type Database = {
         Args: {
           p_from_month: string
           p_new_total: number
+          p_student_id: string
+        }
+        Returns: number
+      }
+      apply_fee_change_with_reason: {
+        Args: {
+          p_from_month: string
+          p_new_total: number
+          p_reason: string
           p_student_id: string
         }
         Returns: number
@@ -10587,6 +10668,16 @@ export type Database = {
         Args: { _task_id: string }
         Returns: string
       }
+      assign_tuition_payment: {
+        Args: {
+          p_billing_month: string
+          p_payment_id: string
+          p_reason: string
+          p_review_note: string
+          p_student_id: string
+        }
+        Returns: undefined
+      }
       autonomous_study_survey_counts: {
         Args: { _from_date: string; _to_date: string }
         Returns: {
@@ -10602,6 +10693,19 @@ export type Database = {
           homework_checked: number
           lessons_scanned: number
         }[]
+      }
+      cancel_tuition_payment: {
+        Args: { p_note: string; p_payment_id: string }
+        Returns: undefined
+      }
+      change_tuition_bill: {
+        Args: {
+          p_bill_id: string
+          p_changes: Json
+          p_expected: Json
+          p_reason: string
+        }
+        Returns: boolean
       }
       check_math_question_daily_limit: {
         Args: { _date?: string; _student_id: string }
@@ -10823,6 +10927,10 @@ export type Database = {
         Returns: boolean
       }
       is_staff: { Args: Record<PropertyKey, never>; Returns: boolean }
+      log_tuition_receipt: {
+        Args: { p_append_memo: boolean; p_payment_id: string; p_reason: string }
+        Returns: undefined
+      }
       office_task_target_status: {
         Args: { _category: string }
         Returns: string
@@ -10840,6 +10948,18 @@ export type Database = {
           _subject: Database["public"]["Enums"]["subject_type"]
         }
         Returns: Json
+      }
+      record_tuition_payment: {
+        Args: {
+          p_amount: number
+          p_billing_month: string
+          p_memo: string
+          p_paid_date: string
+          p_payment_method: string
+          p_reason: string
+          p_student_id: string
+        }
+        Returns: string
       }
       remove_student_from_schedules: {
         Args: { _student_id: string }
@@ -10868,6 +10988,7 @@ export type Database = {
         Args: { _student_id: string; _teacher_id: string }
         Returns: boolean
       }
+      tuition_reason: { Args: { p_reason: string }; Returns: string }
       update_homework_check: {
         Args: {
           _check_status: string

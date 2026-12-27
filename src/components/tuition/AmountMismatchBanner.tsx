@@ -1,14 +1,15 @@
 import { useEffect, useState } from 'react';
-import { AlertTriangle, ChevronDown, ChevronUp, Loader2, X } from 'lucide-react';
+import { AlertTriangle, ChevronDown, ChevronUp, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog';
 import { acceptPaymentAmount, loadAmountMismatchReviews } from '@/lib/tuitionLedgerApi';
 import { pendingBillAmount, type MismatchBill } from '@/lib/tuitionLedger';
 import { SourceBadge } from './LedgerControls';
 import { StudentPaymentLink, useTuitionLedger } from './TuitionLedgerContext';
 import { StudentCoursesTuitionTab } from './StudentCoursesTuitionTab';
+import { ReasonDialog } from './ReasonDialog';
+import { AMOUNT_REASONS } from '@/lib/tuitionEvents';
 
 const won = (n: number) => `${n.toLocaleString()}원`;
 
@@ -21,7 +22,6 @@ export function AmountMismatchBanner() {
   const [open, setOpen] = useState(false);
   const [feeFor, setFeeFor] = useState<any | null>(null);
   const [confirm, setConfirm] = useState<any | null>(null);
-  const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     let alive = true;
@@ -35,16 +35,14 @@ export function AmountMismatchBanner() {
   if (!rows.length) return null;
 
   const billOf = (p: any) => pendingBillAmount(bills, p.student_id, p.billing_month);
-  async function accept() {
+  async function accept(reason: string) {
     if (!confirm) return;
-    setSaving(true);
     try {
-      await acceptPaymentAmount(confirm.id);
+      await acceptPaymentAmount(confirm.id, reason);
       toast.success(`${confirm.students?.name || '학생'} ${confirm.billing_month} 청구를 납부액으로 바꾸고 완납 처리했어요`);
       setConfirm(null);
       changed();
     } catch (e) { toast.error(e instanceof Error ? e.message : '청구 수정 실패'); }
-    finally { setSaving(false); }
   }
 
   return (
@@ -97,20 +95,9 @@ export function AmountMismatchBanner() {
           )}
         </div>
       )}
-      <AlertDialog open={!!confirm} onOpenChange={o => { if (!o && !saving) setConfirm(null); }}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>청구 금액 수정</AlertDialogTitle>
-            <AlertDialogDescription>
-              {confirm && `${confirm.students?.name || '학생'} ${confirm.billing_month} 청구 ${(billOf(confirm) ?? 0).toLocaleString()}원을 납부액 ${Number(confirm.amount).toLocaleString()}원으로 바꾸고 납부 완료로 처리합니다.`}
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel disabled={saving}>취소</AlertDialogCancel>
-            <AlertDialogAction disabled={saving} onClick={e => { e.preventDefault(); accept(); }}>{saving && <Loader2 className="mr-1 h-4 w-4 animate-spin" />}수정하고 완납 처리</AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <ReasonDialog open={!!confirm} title="청구 금액 수정" confirmLabel="수정하고 완납 처리" presets={AMOUNT_REASONS}
+        description={confirm ? `${confirm.students?.name || '학생'} ${confirm.billing_month} 청구 ${(billOf(confirm) ?? 0).toLocaleString()}원을 납부액 ${Number(confirm.amount).toLocaleString()}원으로 바꾸고 납부 완료로 처리합니다.` : ''}
+        onClose={() => setConfirm(null)} onConfirm={accept} />
     </div>
   );
 }

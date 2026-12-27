@@ -330,6 +330,13 @@
       "when": 1798103607594,
       "tag": "0046_course_application_admin_edit",
       "breakpoints": true
+    },
+    {
+      "idx": 47,
+      "version": "7",
+      "when": 1798392516596,
+      "tag": "0047_tuition_events_reason_log",
+      "breakpoints": true
     }
   ]
 }

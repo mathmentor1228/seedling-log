@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { summarizeEvents } from '@/lib/reportDelivery';
+import { TuitionEventLog } from '@/components/tuition/TuitionEventLog';
 import { ConsultLogDialog } from '@/components/consult/ConsultLogDialog';
 import {
   consultDate, daysSince, followUpState, isConsultNote, summarizeConsults, type ConsultNote,
@@ -407,6 +408,10 @@ function KarteContent() {
             ))}
           </ul>
         )}
+      </SectionCard>
+
+      <SectionCard title="원비 기록" basis="수납·환불·청구액 변경 사유를 최근 순으로 모은 직원용 기록입니다. 학부모·학생에게는 보이지 않습니다.">
+        <TuitionEventLog studentId={s.id} />
       </SectionCard>
 
       {/* (마) 상담 기록 */}

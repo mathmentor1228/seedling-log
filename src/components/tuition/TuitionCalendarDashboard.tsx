@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, useRef } from 'react';
+import { Fragment, useState, useEffect, useMemo, useRef } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -13,6 +13,10 @@ import { Switch } from '@/components/ui/switch';
 import { toast } from 'sonner';
 import { cn, getTodayKST, getKSTDateObject } from '@/lib/utils';
 import { applyFeeChange, loadMonthLedger, recordManualPayment, type NoteBill } from '@/lib/tuitionLedgerApi';
+import { ReasonField } from './ReasonField';
+import { ReasonDialog } from './ReasonDialog';
+import { TuitionEventList, TuitionEventToggle, useTuitionEventsForMonths } from './TuitionEventLog';
+import { AMOUNT_REASONS, eventsForRow } from '@/lib/tuitionEvents';
 import { BillNoteCell } from './BillNoteCell';
 import { WithdrawalCancelButton } from './WithdrawalCancelButton';
 import { LEDGER_START, feeSyncTargets } from '@/lib/tuitionLedger';
@@ -23,7 +27,7 @@ import { PaymentTiming } from './PaymentTiming';
 import { MonthInput } from './LedgerControls';
 import { MonthJumpDialog } from './MonthJumpDialog';
 import { confirmOverpayment } from './overpaymentConfirm';
-import { confirmAtTop, keepOpenOnToast } from '@/lib/confirmAtTop';
+import { keepOpenOnToast } from '@/lib/confirmAtTop';
 
 import { StudentPaymentLink, useTuitionLedger } from './TuitionLedgerContext';
 import { SourceBadge } from './LedgerControls';
@@ -76,7 +80,8 @@ export function TuitionCalendarDashboard() {
   const [jumpOpen, setJumpOpen] = useState(false);
   const [showUpcoming, setShowUpcoming] = useShowUpcomingUnpaid();
   const { role } = useAuth();
-  const [syncing, setSyncing] = useState('');
+  const [syncTarget, setSyncTarget] = useState<{ student: StudentDue; from: number; to: number } | null>(null);
+  const [openEvents, setOpenEvents] = useState('');
 
 
   // Payment modal
@@ -84,12 +89,14 @@ export function TuitionCalendarDashboard() {
   const [payAmount, setPayAmount] = useState('');
   const [payMethod, setPayMethod] = useState('계좌이체');
   const [payMemo, setPayMemo] = useState('');
+  const [payReason, setPayReason] = useState('');
   const [saving, setSaving] = useState(false);
 
   const year = currentMonth.getFullYear();
   const month = currentMonth.getMonth() + 1;
   const monthStr = `${year}-${String(month).padStart(2, '0')}`;
   const isHistorical = monthStr < LEDGER_START;
+  const { events, failed: eventsFailed } = useTuitionEventsForMonths([monthStr]);
 
   useEffect(() => {
     loadData();
@@ -198,15 +205,11 @@ export function TuitionCalendarDashboard() {
     const bills = (schedules as any[]).filter(b => b.student_id === st.id && b.id);
     return feeSyncTargets(bills, payments.filter(p => p.student_id === st.id) as any[], monthStr, st.totalFee)[0] ?? null;
   };
-  const syncFee = async (st: StudentDue) => {
-    const target = feeMismatch(st);
-    if (!target || syncing) return;
-    const ok = await confirmAtTop({ title: `${st.name} ${monthStr}부터 원비 변경을 청구에 반영할까요?`, description: `청구 ${target.from.toLocaleString()}원 → ${target.to.toLocaleString()}원 (현재 월 원비 기준). 안 낸 청구만 바뀌어요.`, confirmLabel: '청구에 반영' });
-    if (!ok) return;
-    setSyncing(st.id);
-    try { const n = await applyFeeChange(st.id, monthStr, st.totalFee); toast.success(`${st.name} 미납 청구 ${n}건을 새 원비로 바꿨어요`); changed(); }
+  const syncFee = async (reason: string) => {
+    if (!syncTarget) return;
+    const st = syncTarget.student;
+    try { const n = await applyFeeChange(st.id, monthStr, st.totalFee, reason); toast.success(`${st.name} 미납 청구 ${n}건을 새 원비로 바꿨어요`); setSyncTarget(null); changed(); }
     catch (err) { toast.error(err instanceof Error ? err.message : '원비 변경 반영 실패'); }
-    finally { setSyncing(''); }
   };
 
   const handlePay = async () => {
@@ -214,12 +217,13 @@ export function TuitionCalendarDashboard() {
     const amount = Number(payAmount);
     if (!payDate || !payBillingMonth) { toast.error('납부일과 청구월을 입력해주세요'); return; }
     if (!amount || amount <= 0) { toast.error('금액을 입력해주세요'); return; }
+    if (!payReason.trim()) { toast.error('사유를 입력해 주세요'); return; }
     setSaving(true);
     try {
       const overNote = await confirmOverpayment({studentName:payModalStudent.name, studentId:payModalStudent.id, month:payBillingMonth, amount});
       if (overNote === null) { toast.info('반영하지 않았어요. 금액과 청구월을 다시 확인해 주세요', {position:'top-center'}); return; }
       const memo = [payMemo.trim(), overNote].filter(Boolean).join(' ') || null;
-      const warning = await recordManualPayment({student_id:payModalStudent.id, billing_month:payBillingMonth, amount, paid_date:payDate, payment_method:payMethod, memo});
+      const warning = await recordManualPayment({student_id:payModalStudent.id, billing_month:payBillingMonth, amount, paid_date:payDate, payment_method:payMethod, memo, reason:payReason.trim()});
       if(warning) toast.warning(warning); else toast.success(`${payModalStudent.name} 납부 기록 완료`);
       changed();
       setPayModalStudent(null);
@@ -241,6 +245,7 @@ export function TuitionCalendarDashboard() {
     setPayDate(getTodayKST());
     setPayMethod('계좌이체');
     setPayMemo('');
+    setPayReason('');
   };
 
   const firstDayOfWeek = getDay(startOfMonth(currentMonth));
@@ -501,6 +506,7 @@ export function TuitionCalendarDashboard() {
               <p className="text-sm text-muted-foreground text-center py-8">{onlyPayments ? '조건에 맞는 결제 내역이 없습니다' : search || statusFilter !== 'all' ? '조건에 맞는 학생이 없습니다' : '해당일 납부 대상 학생이 없습니다'}</p>
             ) : (
               <div className="overflow-x-auto">
+                {eventsFailed && <p role="alert" className="pb-2 text-xs text-destructive">원비 기록 표시를 불러오지 못했습니다</p>}
                 <Table aria-label="달력 납부 목록" className="min-w-[1320px]">
                   <TableHeader>
                     <TableRow>
@@ -520,8 +526,9 @@ export function TuitionCalendarDashboard() {
                     {selectedStudents.map(s => {
                       const studentPayments = studentMonthPaymentDates(listPayments, s.id, monthStr);
                       if (sortKey === 'paid_date' && sortDirection === 'desc') studentPayments.reverse();
-                      return <TableRow key={s.id}>
-                        <TableCell className="sticky left-0 z-10 w-32 min-w-32 whitespace-nowrap border-r border-border bg-background font-semibold"><StudentPaymentLink id={s.id} name={s.name} /></TableCell>
+                      const rowEvents = eventsForRow(events, s.id, monthStr);
+                      return <Fragment key={s.id}><TableRow>
+                        <TableCell className="sticky left-0 z-10 w-32 min-w-32 whitespace-nowrap border-r border-border bg-background font-semibold"><StudentPaymentLink id={s.id} name={s.name} /><TuitionEventToggle count={rowEvents.length} open={openEvents === s.id} label={`${s.name} ${monthStr}`} onClick={() => setOpenEvents(v => v === s.id ? '' : s.id)} /></TableCell>
                         <TableCell className="min-w-60">
                           {studentPayments.length ? <div className="space-y-3">
                             {studentPayments.map(payment => <PaymentTiming key={payment.id} payment={payment} schedules={schedules} dueDay={s.payment_due_day} showDue={false} showAmount />)}
@@ -538,7 +545,7 @@ export function TuitionCalendarDashboard() {
                         <TableCell className="whitespace-nowrap text-right font-medium tabular-nums">
                           {s.totalFee.toLocaleString()}원
                           {s.withdrawalCheck && !s.isPaid && (() => { const bills = (schedules as any[]).filter(b => b.student_id === s.id && b.id && b.status !== 'cancelled'); return <WithdrawalCancelButton name={s.name} month={monthStr} amount={s.totalFee} billIds={bills.map(b => b.id)} status={bills.some(b => b.status !== 'pending') ? 'paid' : 'pending'} paid={s.paidAmount} onCancelled={() => { setStudents(list => list.filter(x => x.id !== s.id)); changed(); }} />; })()}
-                          {(() => { const m = feeMismatch(s); return m ? <Button size="sm" variant="outline" className="mt-1 flex h-6 ml-auto gap-1 px-2 text-[10px]" disabled={!!syncing} title={`청구 ${m.from.toLocaleString()}원 → ${m.to.toLocaleString()}원`} onClick={() => syncFee(s)}>{syncing === s.id && <Loader2 className="h-3 w-3 animate-spin" />}원비 변경 반영 <span className="text-muted-foreground">청구 {m.from.toLocaleString()}</span></Button> : null; })()}
+                          {(() => { const m = feeMismatch(s); return m ? <Button size="sm" variant="outline" className="mt-1 flex h-6 ml-auto gap-1 px-2 text-[10px]" title={`청구 ${m.from.toLocaleString()}원 → ${m.to.toLocaleString()}원`} onClick={() => setSyncTarget({ student: s, from: m.from, to: m.to })}>원비 변경 반영 <span className="text-muted-foreground">청구 {m.from.toLocaleString()}</span></Button> : null; })()}
                         </TableCell>
                         <TableCell className="whitespace-nowrap text-right tabular-nums">
                           {s.paidAmount > 0 ? (
@@ -578,7 +585,7 @@ export function TuitionCalendarDashboard() {
                             <Check className="w-4 h-4 text-success mx-auto" />
                           ) : null}
                         </TableCell>}
-                      </TableRow>;
+                      </TableRow>{openEvents === s.id && rowEvents.length > 0 && <TableRow><TableCell colSpan={isHistorical ? 9 : 10} className="bg-muted/30 px-4 py-1"><TuitionEventList events={rowEvents} /></TableCell></TableRow>}</Fragment>;
                     })}
                   </TableBody>
                 </Table>
@@ -602,9 +609,13 @@ export function TuitionCalendarDashboard() {
         </Card>
       )}
 
+      <ReasonDialog open={!!syncTarget} title={syncTarget ? `${syncTarget.student.name} ${monthStr}부터 원비 변경을 청구에 반영할까요?` : ''} presets={AMOUNT_REASONS} confirmLabel="청구에 반영"
+        description={syncTarget ? `청구 ${syncTarget.from.toLocaleString()}원 → ${syncTarget.to.toLocaleString()}원 (현재 월 원비 기준). 안 낸 청구만 바뀌어요.` : ''}
+        onClose={() => setSyncTarget(null)} onConfirm={syncFee} />
+
       {/* Payment Modal */}
       <Dialog open={!isHistorical && !!payModalStudent} onOpenChange={(open) => !open && !saving && setPayModalStudent(null)}>
-        <DialogContent className="max-w-sm" onInteractOutside={keepOpenOnToast}>
+        <DialogContent className="max-h-[90vh] max-w-sm overflow-y-auto" onInteractOutside={keepOpenOnToast}>
           <DialogHeader>
             <DialogTitle>수납 처리 - {payModalStudent?.name}</DialogTitle>
           </DialogHeader>
@@ -652,6 +663,7 @@ export function TuitionCalendarDashboard() {
                   </SelectContent>
                 </Select>
               </div>
+              <ReasonField value={payReason} onChange={setPayReason} />
               <div>
                 <Label className="text-sm">메모</Label>
                 <Textarea value={payMemo} onChange={e => setPayMemo(e.target.value)} rows={2} className="text-sm" />

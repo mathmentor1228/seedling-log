@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { Fragment, useEffect, useMemo, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
@@ -12,6 +12,8 @@ import { cn, formatStudentGrade, getTodayKST } from '@/lib/utils';
 import { SourceBadge } from './LedgerControls';
 import { StudentPaymentLink, useTuitionLedger } from './TuitionLedgerContext';
 import { OverduePayDialog, type OverduePayTarget } from './OverduePayDialog';
+import { TuitionEventList, TuitionEventToggle, useTuitionEventsForMonths } from './TuitionEventLog';
+import { eventsForRow } from '@/lib/tuitionEvents';
 import { BillNoteCell } from './BillNoteCell';
 import { WithdrawalCancelButton } from './WithdrawalCancelButton';
 import { OVERDUE_PRESETS, OVERDUE_RANGE_KEY, buildDueRangeRows, overdueRange, rangeSummary, useShowUpcomingUnpaid, type OverdueRangePreset, type RangeUnpaidRow } from './unpaidDue';
@@ -55,6 +57,8 @@ export function OverdueList() {
 
   const { due, upcoming } = useMemo(() => data ? buildDueRangeRows(data.bills, data.payments, range.from, range.to) : { due: [], upcoming: [] }, [data, range]);
   const shown = showUpcoming ? [...due, ...upcoming] : due;
+  const { events, failed: eventsFailed } = useTuitionEventsForMonths(shown.map(r => r.billing_month));
+  const [openEvents, setOpenEvents] = useState('');
   const upcomingKeys = new Set(upcoming.map(r => r.key));
   const summary = rangeSummary(shown); const upcomingSummary = rangeSummary(upcoming);
   const paidRows = data?.paidRows || [];
@@ -79,11 +83,12 @@ export function OverdueList() {
         <h3 className="font-semibold">미납 (기한 {range.from} ~ {range.to})</h3>
         <p className="text-sm">미납 {summary.unpaid}명 · 부분납 {summary.partial}명 · 잔액 <span className="font-bold text-destructive">{won(summary.balance)}</span></p>
         <p className="text-xs text-muted-foreground">{showUpcoming ? (upcoming.length ? `그중 기한 전 ${upcomingSummary.count}명 · ${won(upcomingSummary.balance)}` : '기한 전 미납자 없음') : `납부기한이 이 기간에 든 청구만 · 기한 전 ${upcomingSummary.count}명 제외`}</p>
+        {eventsFailed && <p role="alert" className="text-xs text-destructive">원비 기록 표시를 불러오지 못했습니다</p>}
         <div className="overflow-x-auto border rounded-lg"><Table>
           <TableHeader><TableRow>{['기한', '학생', '학교/학년', '청구월', '청구액', '납부액', '잔액', '상태', '비고', '수납'].map(h => <TableHead key={h} className="whitespace-nowrap">{h}</TableHead>)}</TableRow></TableHeader>
-          <TableBody>{shown.map(r => { const isUp = upcomingKeys.has(r.key); return <TableRow key={r.key} className={cn(isUp && 'text-muted-foreground bg-muted/30')}>
+          <TableBody>{shown.map(r => { const isUp = upcomingKeys.has(r.key); const rowEvents = eventsForRow(events, r.student.id, r.billing_month); return <Fragment key={r.key}><TableRow className={cn(isUp && 'text-muted-foreground bg-muted/30')}>
             <TableCell className="whitespace-nowrap tabular-nums">{r.due}</TableCell>
-            <TableCell className="whitespace-nowrap"><StudentPaymentLink id={r.student.id} name={r.student.name} /><StatusBadge s={r.student} /></TableCell>
+            <TableCell className="whitespace-nowrap"><StudentPaymentLink id={r.student.id} name={r.student.name} /><StatusBadge s={r.student} /><TuitionEventToggle count={rowEvents.length} open={openEvents === r.key} label={`${r.student.name} ${r.billing_month}`} onClick={() => setOpenEvents(v => v === r.key ? '' : r.key)} /></TableCell>
             <TableCell className="whitespace-nowrap text-xs text-muted-foreground">{r.student.school || '-'} {formatStudentGrade(r.student as any)}</TableCell>
             <TableCell className="whitespace-nowrap">{r.billing_month}</TableCell>
             <TableCell className="whitespace-nowrap text-right tabular-nums">{won(r.required)}{r.withdrawalCheck && <WithdrawalCancelButton name={r.student.name} month={r.billing_month} amount={r.required} billIds={r.billIds} status={r.billStatus} paid={r.paid} onCancelled={() => { setData(d => d && { ...d, bills: d.bills.filter(b => !r.billIds.includes(b.id)) }); changed(); }} />}</TableCell>
@@ -93,7 +98,7 @@ export function OverdueList() {
             <TableCell><BillNoteCell billId={r.billId} value={r.note} label={`${r.student.name} ${r.billing_month}`} studentMemo={r.student.tuition_memo}
               onSaved={next => setData(d => d && { ...d, bills: d.bills.map(b => b.id === r.billId ? { ...b, note: next } : b) })} /></TableCell>
             <TableCell><Button size="sm" variant="outline" className="h-7 text-xs" onClick={() => setPayTarget({ studentId: r.student.id, name: r.student.name, month: r.billing_month, required: r.required, paid: r.paid })}>수납</Button></TableCell>
-          </TableRow>; })}</TableBody>
+          </TableRow>{openEvents === r.key && rowEvents.length > 0 && <TableRow><TableCell colSpan={10} className="bg-muted/30 px-4 py-1"><TuitionEventList events={rowEvents} /></TableCell></TableRow>}</Fragment>; })}</TableBody>
         </Table>{!shown.length && <p className="p-8 text-center text-muted-foreground">이 기간에 기한이 온 미납이 없습니다{upcoming.length ? ` (기한 전 ${upcoming.length}명)` : ''}</p>}</div>
       </section>
 

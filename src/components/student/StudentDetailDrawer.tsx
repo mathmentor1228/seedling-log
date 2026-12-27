@@ -8,7 +8,7 @@ import { Label } from '@/components/ui/label';
 import { cn } from '@/lib/utils';
 import {
   ChevronUp, ChevronDown, Edit2, Trash2, Link2, AlertCircle,
-  BookOpen, Calendar, Users as UsersIcon, Phone, GraduationCap, X, Key,
+  BookOpen, Calendar, Users as UsersIcon, Phone, GraduationCap, X, Key, Receipt,
 } from 'lucide-react';
 import StudentSlotAssignment from '@/components/StudentSlotAssignment';
 import StudentSubjectTeacherMapping from '@/components/StudentSubjectTeacherMapping';
@@ -16,6 +16,7 @@ import StudentPinManager from '@/components/StudentPinManager';
 import { StudentCoursesTuitionTab } from '@/components/tuition/StudentCoursesTuitionTab';
 import { StudentBookProgress } from '@/components/student/StudentBookProgress';
 import { StudentMessagePanel } from '@/components/student/StudentMessagePanel';
+import { TuitionEventLog } from '@/components/tuition/TuitionEventLog';
 import { StudentPaymentDaySection } from '@/components/student/StudentPaymentDaySection';
 import { isAdmin, isTeacher, type AppRole } from '@/lib/auth';
 
@@ -163,9 +164,10 @@ export function StudentDetailDrawer({
         {/* Tabs */}
         <Tabs key={student.id} defaultValue={defaultTab === 'pin-manager' ? 'app' : 'overview'} className="flex-1 flex flex-col min-h-0">
           <div className="px-5 pt-3 shrink-0">
-            <TabsList className="grid grid-cols-3 w-full">
+            <TabsList className="grid grid-cols-4 w-full">
               <TabsTrigger value="overview">개요</TabsTrigger>
               <TabsTrigger value="books"><BookOpen className="w-3.5 h-3.5 mr-1" />교재</TabsTrigger>
+              <TabsTrigger value="tuition-log"><Receipt className="w-3.5 h-3.5 mr-1" />원비 기록</TabsTrigger>
               <TabsTrigger value="app"><Key className="w-3.5 h-3.5 mr-1" />앱 접근</TabsTrigger>
             </TabsList>
           </div>
@@ -296,6 +298,10 @@ export function StudentDetailDrawer({
             <div className="mt-4">
               <StudentBookProgress studentId={student.id} />
             </div>
+          </TabsContent>
+
+          <TabsContent value="tuition-log" className="flex-1 overflow-y-auto px-5 pb-24 mt-0 data-[state=inactive]:hidden">
+            <div className="mt-4"><TuitionEventLog studentId={student.id} /></div>
           </TabsContent>
 
           <TabsContent value="app" className="flex-1 overflow-y-auto px-5 pb-24 mt-0 data-[state=inactive]:hidden">
