@@ -9,7 +9,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { regularLabel, sameStudentName, type CourseApplication } from '@/lib/courseApplications';
 import type { ApplicationInfo } from '@/lib/courseGroups';
 
-export type StudentRow = { id: string; name: string; school: string | null; grade: string | null; enrollment_status: string | null };
+export type StudentRow = { id: string; name: string; school: string | null; grade: string | null; enrollment_status: string | null; parent_name?: string | null; parent_phone?: string | null; student_phone?: string | null; phone?: string | null };
 export type PatchFn = (patch: Partial<CourseApplication>, done: string) => void;
 
 const won = (n: number | null | undefined) => (n === null || n === undefined ? '-' : `${n.toLocaleString('ko-KR')}원`);

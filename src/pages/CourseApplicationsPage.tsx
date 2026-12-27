@@ -86,7 +86,7 @@ function CourseApplications() {
   const students = useQuery({
     queryKey: ['course-applications', 'students'],
     queryFn: async () => {
-      const { data, error } = await supabase.from('students').select('id, name, school, grade, enrollment_status').order('name').limit(3000);
+      const { data, error } = await supabase.from('students').select('id, name, school, grade, enrollment_status, parent_name, parent_phone, student_phone, phone').order('name').limit(3000);
       if (error) throw error;
       // 재원생을 먼저 보여 준다
       return ((data || []) as StudentRow[]).sort((a, b) => Number(b.enrollment_status === '재학') - Number(a.enrollment_status === '재학'));
@@ -292,7 +292,7 @@ function CourseApplications() {
       </Card>
       )}
 
-      {editor && <CourseApplicationEditor app={editor.app} saving={saveContent.isPending} onClose={() => setEditor(null)} onSave={data => saveContent.mutateAsync({ app: editor.app, data })} />}
+      {editor && <CourseApplicationEditor key={editor.app?.id || 'new'} app={editor.app} students={students.data || []} saving={saveContent.isPending} onClose={() => setEditor(null)} onSave={data => saveContent.mutateAsync({ app: editor.app, data })} />}
 
       {view === 'roster' && !apps.isLoading && !apps.isError && (
         <CourseRosterView grades={rosterGrades} rows={rosterRows} info={resolved.info} students={students.data || []} saving={patch.isPending}
