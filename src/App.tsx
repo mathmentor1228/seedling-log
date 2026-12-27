@@ -88,6 +88,7 @@ const ExamHubPage = lazy(() => import("./pages/ExamHubPage"));
 const StudySessionPage = lazy(() => import("./pages/StudySessionPage"));
 const ExamReviewPage = lazy(() => import("./pages/ExamReviewPage"));
 const ExamScoreTrendsPage = lazy(() => import("./pages/ExamScoreTrendsPage"));
+const TestbankRecordsPage = lazy(() => import("./pages/TestbankRecordsPage"));
 const QuizBulkUploadPage = lazy(() => import("./pages/QuizBulkUploadPage"));
 const QuizLookupPage = lazy(() => import("./pages/QuizLookupPage"));
 const LessonRecordPage = lazy(() => import("./pages/LessonRecordPage"));
@@ -259,6 +260,7 @@ const App = () => (
                 <Route path="/exam-archive" element={<SchoolExamArchivePage />} />
                 <Route path="/exam-review" element={<ExamReviewPage />} />
                 <Route path="/exam-trends" element={<ExamScoreTrendsPage />} />
+                <Route path="/testbank" element={<TestbankRecordsPage />} />
                 <Route path="/vocab-generator" element={<VocabTestGeneratorPage />} />
                 <Route path="/materials/:subject" element={<SubjectMaterialPage />} />
                 <Route path="/math-concepts" element={<MathConceptPage />} />

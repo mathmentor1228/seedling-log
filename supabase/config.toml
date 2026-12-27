@@ -66,6 +66,9 @@ verify_jwt = false
 [functions.ingest-exam-sheet]
 verify_jwt = false
 
+[functions.ingest-testbank]
+verify_jwt = false
+
 [functions.generate-weekly-letter]
 verify_jwt = false
 
