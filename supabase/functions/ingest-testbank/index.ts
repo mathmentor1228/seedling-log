@@ -1,5 +1,5 @@
 // INGEST-TESTBANK-V1: 원장 맥의 취약유형 문제은행(로컬)이 승인한 채점 결과를 받아 mb_* 테이블에 기록하는 수신 함수. (2026-12-28)
-//  - 인증: 헤더 x-testbank-secret == TESTBANK_SECRET (로컬 도구 ~/.config/mentor-testbank/secret 와 같은 값)
+//  - 인증: 헤더 x-testbank-secret 의 SHA-256 == TOKEN_SHA256 (로컬 도구 ~/.config/mentor-testbank/secret 의 해시). 환경변수 TESTBANK_SECRET과 같아도 통과
 //  - 입력: { students: [{ name, web_id?, events[], submissions[], issues[] }], replace?: boolean }
 //  - 학생 매칭: web_id가 실제 students에 있으면 그것, 없으면 재원생 중 같은 이름 1명. 0명이나 2명 이상이면 그 학생은 기록하지 않고 unmatched로 돌려준다(추측 금지).
 //  - 멱등: (student_id, local_key) 로 upsert. replace=true면 그 학생의 로컬 쪽에 없는 행은 지운다(로컬이 원본).
@@ -14,12 +14,20 @@ const isDate = (s: unknown) => typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.te
 const ints = (a: unknown) => (Array.isArray(a) ? a.map(Number).filter(Number.isInteger) : []);
 const strs = (a: unknown) => (Array.isArray(a) ? a.map(String) : []);
 
+const TOKEN_SHA256 = 'd3248ee639cbbeaa3e7f1dd94270c33f32ee72919eae6eab47a4f677ad3127fb';
+async function sha256Hex(t: string) {
+  const d = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(t));
+  return Array.from(new Uint8Array(d)).map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders });
-  // 붙여 넣기로 생긴 앞뒤 공백과 줄바꿈은 무시하고 비교한다. 시크릿이 비어 있는 것(설정 누락)과 값이 다른 것을 구분해 알린다.
-  const secret = (Deno.env.get('TESTBANK_SECRET') ?? '').trim();
-  if (!secret) return json({ error: 'TESTBANK_SECRET is not set' }, 500);
-  if ((req.headers.get('x-testbank-secret') ?? '').trim() !== secret) return json({ error: 'Unauthorized' }, 401);
+  // 인증: 로컬 도구가 보낸 토큰의 SHA-256이 아래 해시와 같으면 통과한다(토큰 원문은 코드에 없다. 48자 무작위 값이라 해시로 되돌릴 수 없다).
+  // 보조로 환경변수 TESTBANK_SECRET과 같아도 통과한다. 토큰을 바꾸려면 새 토큰을 만들고 TOKEN_SHA256만 새 해시로 바꿔 배포한다.
+  const given = (req.headers.get('x-testbank-secret') ?? '').trim();
+  const envSecret = (Deno.env.get('TESTBANK_SECRET') ?? '').trim();
+  const authorized = given !== '' && ((await sha256Hex(given)) === TOKEN_SHA256 || (envSecret !== '' && given === envSecret));
+  if (!authorized) return json({ error: 'Unauthorized' }, 401);
   const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
   const body = await req.json().catch(() => null);
   if (!body || !Array.isArray(body.students)) return json({ error: 'students required' }, 400);
