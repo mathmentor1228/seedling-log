@@ -289,7 +289,7 @@ export const studentApi = {
   getRunningmateDay: () => studentApiCall<RunningmateData>('runningmate_day'),
   startRunningmate: (sessionId: string) => studentApiCall<{ success: boolean }>('runningmate_start', { session_id: sessionId }),
   endRunningmate: (sessionId: string, minutes: number) => studentApiCall<{ success: boolean }>('runningmate_end', { session_id: sessionId, net_study_minutes: minutes }),
-  submitRunningmate: (taskId: string, photos: { content: string; content_type: string }[]) => studentApiCall<{ success: boolean }>('runningmate_submit', { task_id: taskId, photos }),
+  submitRunningmate: (taskId: string, photos: { content: string; content_type: string; kind?: string }[]) => studentApiCall<{ success: boolean }>('runningmate_submit', { task_id: taskId, photos }),
   getStudySessions: () => studentApiCall<{ sessions: any[]; vocab_assignments: any[] }>('study_sessions'),
 
   startStudySession: (sessionId: string) =>

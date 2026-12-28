@@ -193,6 +193,9 @@ Deno.serve(async (req) => {
       case 'runningmate_day':
       case 'runningmate_start':
       case 'runningmate_end':
+      case 'runningmate_plan':
+      case 'runningmate_plan_save':
+      case 'runningmate_answer':
       case 'runningmate_submit': {
         try { result = await handleRunningmate(supabase, student_id, action, params); }
         catch (e) { return new Response(JSON.stringify({ error: e instanceof Error ? e.message : '저장하지 못했습니다. 다시 시도해 주세요' }), { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }); }

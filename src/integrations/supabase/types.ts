@@ -6242,6 +6242,173 @@ export type Database = {
           },
         ]
       }
+      runningmate_off_days: {
+        Row: {
+          date: string
+          reason: string
+        }
+        ComputedFields: never
+        Insert: {
+          date: string
+          reason: string
+        }
+        Update: {
+          date?: string
+          reason?: string
+        }
+        Relationships: []
+      }
+      runningmate_plan_items: {
+        Row: {
+          amount: string
+          content: string
+          created_by: string | null
+          id: string
+          plan_id: string
+          proof_kind: string
+          sort_order: number
+          source: string
+          start_unit: number | null
+          subject: string
+          title: string
+          total_units: number | null
+          unit_label: string
+          weekday: number | null
+        }
+        ComputedFields: never
+        Insert: {
+          amount?: string
+          content?: string
+          created_by?: string | null
+          id?: string
+          plan_id: string
+          proof_kind?: string
+          sort_order?: number
+          source: string
+          start_unit?: number | null
+          subject: string
+          title: string
+          total_units?: number | null
+          unit_label?: string
+          weekday?: number | null
+        }
+        Update: {
+          amount?: string
+          content?: string
+          created_by?: string | null
+          id?: string
+          plan_id?: string
+          proof_kind?: string
+          sort_order?: number
+          source?: string
+          start_unit?: number | null
+          subject?: string
+          title?: string
+          total_units?: number | null
+          unit_label?: string
+          weekday?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "runningmate_plan_items_plan_id_fkey"
+            columns: ["plan_id"]
+            isOneToOne: false
+            referencedRelation: "runningmate_week_plans"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      runningmate_task_checks: {
+        Row: {
+          created_at: string
+          question_reserved: boolean
+          reason: string | null
+          result: string
+          session_date: string
+          student_id: string
+          task_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          question_reserved?: boolean
+          reason?: string | null
+          result?: string
+          session_date: string
+          student_id: string
+          task_id: string
+        }
+        Update: {
+          created_at?: string
+          question_reserved?: boolean
+          reason?: string | null
+          result?: string
+          session_date?: string
+          student_id?: string
+          task_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "runningmate_task_checks_student_id_fkey"
+            columns: ["student_id"]
+            isOneToOne: false
+            referencedRelation: "students"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "runningmate_task_checks_task_id_fkey"
+            columns: ["task_id"]
+            isOneToOne: true
+            referencedRelation: "study_session_tasks"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      runningmate_week_plans: {
+        Row: {
+          approved_at: string | null
+          approved_by: string | null
+          id: string
+          reject_reason: string | null
+          status: string
+          student_id: string
+          submitted_at: string | null
+          updated_at: string
+          week_start: string
+        }
+        ComputedFields: never
+        Insert: {
+          approved_at?: string | null
+          approved_by?: string | null
+          id?: string
+          reject_reason?: string | null
+          status?: string
+          student_id: string
+          submitted_at?: string | null
+          updated_at?: string
+          week_start: string
+        }
+        Update: {
+          approved_at?: string | null
+          approved_by?: string | null
+          id?: string
+          reject_reason?: string | null
+          status?: string
+          student_id?: string
+          submitted_at?: string | null
+          updated_at?: string
+          week_start?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "runningmate_week_plans_student_id_fkey"
+            columns: ["student_id"]
+            isOneToOne: false
+            referencedRelation: "students"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       schedule_group_assignments: {
         Row: {
           created_at: string
@@ -8389,56 +8556,77 @@ export type Database = {
           amount: string | null
           carried_from: string | null
           carry_over: boolean
+          check_answer: string | null
+          check_question: string | null
           completed_at: string | null
           content: string
           created_at: string
           created_by: string | null
           id: string
           is_completed: boolean
+          plan_item_id: string | null
+          proof_kinds: string[]
           proof_required: boolean
           reviewed_at: string | null
           reviewed_by: string | null
           session_id: string
           sort_order: number
+          source: string
           status: string
           subject: string | null
+          unit_from: number | null
+          unit_to: number | null
         }
         ComputedFields: never
         Insert: {
           amount?: string | null
           carried_from?: string | null
           carry_over?: boolean
+          check_answer?: string | null
+          check_question?: string | null
           completed_at?: string | null
           content: string
           created_at?: string
           created_by?: string | null
           id?: string
           is_completed?: boolean
+          plan_item_id?: string | null
+          proof_kinds?: string[]
           proof_required?: boolean
           reviewed_at?: string | null
           reviewed_by?: string | null
           session_id: string
           sort_order?: number
+          source?: string
           status?: string
           subject?: string | null
+          unit_from?: number | null
+          unit_to?: number | null
         }
         Update: {
           amount?: string | null
           carried_from?: string | null
           carry_over?: boolean
+          check_answer?: string | null
+          check_question?: string | null
           completed_at?: string | null
           content?: string
           created_at?: string
           created_by?: string | null
           id?: string
           is_completed?: boolean
+          plan_item_id?: string | null
+          proof_kinds?: string[]
           proof_required?: boolean
           reviewed_at?: string | null
           reviewed_by?: string | null
           session_id?: string
           sort_order?: number
+          source?: string
           status?: string
           subject?: string | null
+          unit_from?: number | null
+          unit_to?: number | null
         }
         Relationships: [
           {
@@ -8446,6 +8634,13 @@ export type Database = {
             columns: ["carried_from"]
             isOneToOne: false
             referencedRelation: "study_session_tasks"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "study_session_tasks_plan_item_id_fkey"
+            columns: ["plan_item_id"]
+            isOneToOne: false
+            referencedRelation: "runningmate_plan_items"
             referencedColumns: ["id"]
           },
           {
@@ -8562,6 +8757,8 @@ export type Database = {
         Row: {
           created_at: string
           id: string
+          image_hash: string | null
+          kind: string
           storage_path: string
           task_id: string
         }
@@ -8569,12 +8766,16 @@ export type Database = {
         Insert: {
           created_at?: string
           id?: string
+          image_hash?: string | null
+          kind?: string
           storage_path: string
           task_id: string
         }
         Update: {
           created_at?: string
           id?: string
+          image_hash?: string | null
+          kind?: string
           storage_path?: string
           task_id?: string
         }
@@ -10971,6 +11172,10 @@ export type Database = {
           lessons_scanned: number
         }[]
       }
+      bulk_runningmate_teacher_plan: {
+        Args: { p_items: Json; p_student_ids: string[]; p_week: string }
+        Returns: number
+      }
       cancel_tuition_payment: {
         Args: { p_note: string; p_payment_id: string }
         Returns: undefined
@@ -11019,6 +11224,16 @@ export type Database = {
           teacher_id: string
           teacher_name: string
         }[]
+      }
+      finish_runningmate_check: {
+        Args: {
+          p_created_at: string
+          p_question?: string
+          p_reason: string
+          p_result: string
+          p_task_id: string
+        }
+        Returns: undefined
       }
       format_student_grade_label: {
         Args: { _grade_year: number; _school_level: string }
@@ -11208,6 +11423,21 @@ export type Database = {
         Args: { p_append_memo: boolean; p_payment_id: string; p_reason: string }
         Returns: undefined
       }
+      manage_runningmate_off_day: {
+        Args: { p_date: string; p_reason?: string; p_remove?: boolean }
+        Returns: undefined
+      }
+      manage_runningmate_plan: {
+        Args: {
+          p_action: string
+          p_expected?: string
+          p_items?: Json
+          p_reason?: string
+          p_student_id: string
+          p_week: string
+        }
+        Returns: Json
+      }
       office_task_target_status: {
         Args: { _category: string }
         Returns: string
@@ -11220,6 +11450,7 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: number
       }
+      rebuild_runningmate_plan: { Args: { p_plan_id: string }; Returns: Json }
       reconcile_lesson_homework: {
         Args: {
           _assigned_date: string
@@ -11246,8 +11477,27 @@ export type Database = {
         Args: { _student_id: string }
         Returns: undefined
       }
+      reserve_runningmate_check: {
+        Args: { p_student_id: string; p_task_id: string }
+        Returns: boolean
+      }
       resolve_teacher_display_name_for_record: {
         Args: { _record_date?: string; _teacher_id: string }
+        Returns: string
+      }
+      runningmate_active_days: { Args: { p_week: string }; Returns: string[] }
+      save_runningmate_plan_items: {
+        Args: { p_items: Json; p_plan_id: string; p_source: string }
+        Returns: undefined
+      }
+      save_runningmate_student_plan: {
+        Args: {
+          p_expected?: string
+          p_items: Json
+          p_student_id: string
+          p_submit: boolean
+          p_week: string
+        }
         Returns: string
       }
       student_monthly_fee: {
@@ -11264,6 +11514,10 @@ export type Database = {
       submit_external_consult_2027: {
         Args: { entry: Json }
         Returns: undefined
+      }
+      submit_runningmate_proofs: {
+        Args: { p_photos: Json; p_student_id: string; p_task_id: string }
+        Returns: string[]
       }
       submit_runningmate_task: {
         Args: { p_paths: string[]; p_student_id: string; p_task_id: string }
