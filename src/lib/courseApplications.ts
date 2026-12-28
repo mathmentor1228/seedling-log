@@ -77,6 +77,26 @@ export function summarizeApplications(apps: CourseApplication[]): CourseSummary 
 
 const nameKey = (name: string) => (name || '').replace(/\s+/g, '');
 
+/** 숫자 박스와 같은 기준 신청을 거른다. 원본 목록에는 적용하지 않는다. */
+export function summaryApplications(basis: CourseApplication[], selection: string): CourseApplication[] {
+  return basis.filter((app) => {
+    if (app.status === '취소') return false;
+    if (selection === 'all') return true;
+    if (selection === 'running') return app.running_mate;
+    if (selection.startsWith('grade:')) return app.grade === selection.slice(6);
+    if (selection.startsWith('subject:')) return applicationSubjects(app).includes(selection.slice(8));
+    if (selection.startsWith('special:')) return asList<SpecialItem>(app.special).some((s) => s.name === selection.slice(8));
+    return false;
+  });
+}
+
+export function summarySelectionLabel(selection: string): string {
+  if (selection === 'all') return '전체';
+  if (selection === 'running') return '러닝메이트';
+  if (selection.startsWith('special:')) return `특강 · ${selection.slice(8)}`;
+  return selection.slice(selection.indexOf(':') + 1);
+}
+
 export type CourseFilters = { grade?: string; subject?: string; status?: string; q?: string };
 
 export function filterApplications(apps: CourseApplication[], f: CourseFilters): CourseApplication[] {

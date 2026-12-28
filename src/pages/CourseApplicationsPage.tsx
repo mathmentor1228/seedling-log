@@ -20,7 +20,7 @@ import { CourseRosterView } from '@/components/courseApplications/CourseRosterVi
 import { NEW_COURSE_APPLICATIONS_KEY } from '@/hooks/useNewCourseApplications';
 import {
   COURSE_GRADES, COURSE_STATUSES, REGULAR_SUBJECTS, SUBJECT_FILTERS, applicationsToCsv,
-  filterApplications, regularLabel, summarizeApplications,
+  filterApplications, regularLabel, summarizeApplications, summaryApplications, summarySelectionLabel,
   COURSE_SEASON, type CourseApplication, type CourseApplicationInput, type CourseStatus,
 } from '@/lib/courseApplications';
 import { resolveApplications } from '@/lib/courseGroups';
@@ -50,12 +50,13 @@ function downloadCsv(csv: string, filename: string) {
   setTimeout(() => URL.revokeObjectURL(url), 30_000);
 }
 
-function Stat({ label, value }: { label: string; value: number }) {
+function Stat({ label, value, selected, onClick }: { label: string; value: number; selected: boolean; onClick: () => void }) {
   return (
-    <div className="rounded-md border border-border bg-card/60 px-3 py-2">
+    <button type="button" aria-label={`${label} ${value}명 학생 보기`} aria-pressed={selected} onClick={onClick}
+      className={`rounded-md border px-3 py-2 text-left transition-colors hover:border-primary hover:bg-primary/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${selected ? 'border-primary bg-primary/10' : 'border-border bg-card/60'}`}>
       <div className="text-xs text-muted-foreground">{label}</div>
       <div className="text-lg font-semibold tabular-nums">{value}<span className="ml-0.5 text-xs font-normal text-muted-foreground">명</span></div>
-    </div>
+    </button>
   );
 }
 
@@ -136,10 +137,21 @@ function CourseApplications() {
   const resolved = useMemo(() => resolveApplications(all), [all]);
   const summary = useMemo(() => summarizeApplications(resolved.basis), [resolved]);
   const checkCount = useMemo(() => [...resolved.info.values()].filter((i) => i.needsIdentityCheck).length, [resolved]);
-  const rows = useMemo(() => filterApplications(all, filters), [all, filters.grade, filters.subject, filters.status, filters.q]);
+  const selection = params.get('summary') || '';
+  const selectedSource = useMemo(() => selection ? summaryApplications(resolved.basis, selection) : all, [all, resolved, selection]);
+  const rows = useMemo(() => filterApplications(selectedSource, filters), [selectedSource, filters.grade, filters.subject, filters.status, filters.q]);
+  const selectSummary = (value: string) => {
+    setOpenId(null);
+    setParams((prev) => {
+      const next = new URLSearchParams(prev);
+      for (const key of ['grade', 'subject', 'status', 'q', 'view']) next.delete(key);
+      next.set('summary', value);
+      return next;
+    }, { replace: true });
+  };
   const view = params.get('view') === 'roster' ? 'roster' : 'list';
   // 수업별 명단: 기준 신청에 학년 거르기와 이름 검색만 같이 쓴다
-  const rosterSource = useMemo(() => filterApplications(resolved.basis, { grade: filters.grade, q: filters.q }), [resolved, filters.grade, filters.q]);
+  const rosterSource = useMemo(() => filterApplications(selection ? selectedSource : resolved.basis, { grade: filters.grade, q: filters.q }), [resolved, selectedSource, selection, filters.grade, filters.q]);
   const rosterGrades = useMemo(() => buildRoster(rosterSource), [rosterSource]);
   const rosterRows = useMemo(() => studentRosterRows(rosterSource), [rosterSource]);
   const stamp = () => format(new Date(), 'yyyyMMdd_HHmm');
@@ -178,17 +190,18 @@ function CourseApplications() {
             <div>같은 재원생으로 연결된 신청은 학부모 신청(없으면 가장 늦은 신청) 한 건만 셌어요.{resolved.superseded > 0 && ` 집계에서 빠진 원본 ${resolved.superseded}건은 목록에 그대로 있어요.`}</div>
             {checkCount > 0 && <div className="text-amber-300">이름이 같은데 같은 학생인지 확인되지 않은 신청이 {checkCount}건 있어요. 합치지 않고 각각 셌어요.</div>}
           </div>
+          <p className="text-xs text-muted-foreground">숫자 박스를 누르면 해당 학생들의 신청 정보를 아래에서 볼 수 있어요.</p>
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-            <Stat label="전체" value={summary.total} />
-            {COURSE_GRADES.map((g) => <Stat key={g} label={g} value={summary.byGrade[g] || 0} />)}
+            <Stat label="전체" value={summary.total} selected={selection === 'all'} onClick={() => selectSummary('all')} />
+            {COURSE_GRADES.map((g) => <Stat key={g} label={g} value={summary.byGrade[g] || 0} selected={selection === `grade:${g}`} onClick={() => selectSummary(`grade:${g}`)} />)}
           </div>
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
-            {REGULAR_SUBJECTS.map((s) => <Stat key={s} label={s} value={summary.bySubject[s] || 0} />)}
-            <Stat label="러닝메이트" value={summary.runningMate} />
+            {REGULAR_SUBJECTS.map((s) => <Stat key={s} label={s} value={summary.bySubject[s] || 0} selected={selection === `subject:${s}`} onClick={() => selectSummary(`subject:${s}`)} />)}
+            <Stat label="러닝메이트" value={summary.runningMate} selected={selection === 'running'} onClick={() => selectSummary('running')} />
           </div>
           {Object.keys(summary.bySpecial).length > 0 && (
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
-              {Object.entries(summary.bySpecial).map(([name, n]) => <Stat key={name} label={`특강 · ${name}`} value={n} />)}
+              {Object.entries(summary.bySpecial).map(([name, n]) => <Stat key={name} label={`특강 · ${name}`} value={n} selected={selection === `special:${name}`} onClick={() => selectSummary(`special:${name}`)} />)}
             </div>
           )}
         </CardContent>
@@ -203,6 +216,13 @@ function CourseApplications() {
           </button>
         ))}
       </div>
+
+      {selection && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-primary/30 bg-primary/5 px-3 py-2" role="status">
+          <div className="text-sm"><strong>{summarySelectionLabel(selection)} 학생 목록</strong> · 집계 기준 {selectedSource.length}명<span className="ml-2 text-muted-foreground">학생 행을 누르면 자세한 신청 내용을 볼 수 있어요.</span></div>
+          <Button variant="outline" size="sm" onClick={() => { setOpenId(null); setFilter('summary', ''); }}>전체 신청서로 돌아가기</Button>
+        </div>
+      )}
 
       <div className="flex flex-wrap items-center gap-2">
         <div className="relative">
