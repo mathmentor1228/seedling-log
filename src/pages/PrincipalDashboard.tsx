@@ -1,3 +1,4 @@
+import { RunningmateStaffShortcut } from '@/components/runningmate/RunningmateShortcut';
 import { useState, useEffect, useCallback, useMemo, lazy, Suspense, Component, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { supabase } from '@/integrations/supabase/client';
@@ -551,6 +552,7 @@ function PrincipalContent() {
         </div>
         <div className="flex items-center gap-3">
           <LiveClock />
+          <RunningmateStaffShortcut />
           <Button size="sm" variant="outline" className="gap-1.5" onClick={() => navigate('/teacher')}>
             <ClipboardList className="w-4 h-4" /> 수업 기록·마감
           </Button>

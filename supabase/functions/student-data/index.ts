@@ -1,15 +1,13 @@
 // STUDENT-APP-V1: Secure data fetching for student app (bypasses RLS via service role)
 import { createClient } from 'npm:@supabase/supabase-js@2';
+import { corsHeaders } from 'npm:@supabase/supabase-js@2/cors';
+import { handleRunningmate } from './runningmate.ts';
 import { counselState, handleExamCounsel } from './examCounsel.ts';
 import { baseSubject, cleanSelfScore, cleanWrongCount, cycleKeyOf, directionError, isCounselSubject, isReviewable, reviewMethodOf, summaryError, validateClassFeedback, validateRetro, wrongPhotosError } from '../_shared/examRetro.ts';
 import { findOrCreateResult, handleExamNoPaper, switchToPaperOnUpload, wrongPhotosFor } from './examNoPaper.ts';
 
 declare const EdgeRuntime: { waitUntil: (promise: Promise<unknown>) => void };
 
-const corsHeaders = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type, x-supabase-client-platform, x-supabase-client-platform-version, x-supabase-client-runtime, x-supabase-client-runtime-version',
-};
 
 // AUTOVOCA-SPRINT2-A3: SM-2 망각곡선 한 단어 채점 결과 반영
 // 이진 정오답(correct)을 SM-2 quality로 매핑하여 다음 복습일/숙련도를 계산한다.
@@ -191,6 +189,15 @@ Deno.serve(async (req) => {
     let result: any = null;
 
     switch (action) {
+      case 'runningmate_member':
+      case 'runningmate_day':
+      case 'runningmate_start':
+      case 'runningmate_end':
+      case 'runningmate_submit': {
+        try { result = await handleRunningmate(supabase, student_id, action, params); }
+        catch (e) { return new Response(JSON.stringify({ error: e instanceof Error ? e.message : '저장하지 못했습니다. 다시 시도해 주세요' }), { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }); }
+        break;
+      }
       case 'dashboard': {
         // Fetch student points
         const { data: studentData } = await supabase
@@ -2193,6 +2200,7 @@ Deno.serve(async (req) => {
           .select('*')
           .eq('student_id', student_id)
           .eq('session_date', todayStr)
+          .neq('session_type', 'runningmate')
           .order('start_time');
 
         const sessionsList = sessionsData || [];
@@ -2271,7 +2279,8 @@ Deno.serve(async (req) => {
             updated_at: new Date().toISOString(),
           })
           .eq('id', session_id)
-          .eq('student_id', student_id);
+          .eq('student_id', student_id)
+          .neq('session_type', 'runningmate');
 
         result = { success: !updateErr };
         break;
@@ -2294,7 +2303,8 @@ Deno.serve(async (req) => {
             updated_at: new Date().toISOString(),
           })
           .eq('id', session_id)
-          .eq('student_id', student_id);
+          .eq('student_id', student_id)
+          .neq('session_type', 'runningmate');
 
         result = { success: !updateErr };
         break;
@@ -2309,6 +2319,13 @@ Deno.serve(async (req) => {
           );
         }
 
+        const { data: ownedTask } = await supabase.from('study_session_tasks')
+          .select('id, study_sessions!inner(student_id, session_type)')
+          .eq('id', task_id).eq('study_sessions.student_id', student_id)
+          .neq('study_sessions.session_type', 'runningmate').maybeSingle();
+        if (!ownedTask) {
+          return new Response(JSON.stringify({ error: '변경할 수 없는 과제입니다' }), { status: 403, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+        }
         const { error: updateErr } = await supabase
           .from('study_session_tasks')
           .update({ 

@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { RunningmateStaffShortcut } from '@/components/runningmate/RunningmateShortcut';
 import { ProtectedRoute } from '@/components/ProtectedRoute';
 import { useAuth } from '@/lib/auth';
 import { Card, CardContent } from '@/components/ui/card';
@@ -60,6 +61,7 @@ function AssistantContent() {
 
   return (
     <div className="space-y-3">
+      <RunningmateStaffShortcut />
       {/* Tab switcher */}
       <div className="flex gap-2 justify-center">
         {TABS.map((tab) => (

@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { RunningmateStaffShortcut } from '@/components/runningmate/RunningmateShortcut';
 import { ProtectedRoute } from '@/components/ProtectedRoute';
 import { Card, CardContent } from '@/components/ui/card';
 import { cn, getTodayKST } from '@/lib/utils';
@@ -35,6 +36,7 @@ function TeacherSideBySide() {
 
   return (
     <div className="space-y-3">
+      <RunningmateStaffShortcut />
       {/* TEACHER-PRIORITY-V1: 1) 선택한 수업일 마감 */}
       <TeacherTodayBoard />
 

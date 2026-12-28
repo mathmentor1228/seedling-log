@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'react';
 import { useStudentAuth } from '@/lib/studentAuth';
 import { studentApi } from '@/lib/studentApi';
+import { RunningmateShortcut } from '@/components/runningmate/StudentRunningmate';
 import { homeCardStatus } from '@/lib/examRetro';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -280,6 +281,7 @@ export default function StudentDashboard() {
 
   return (
     <div className="space-y-6 pb-20">
+      <RunningmateShortcut />
       {/* Guerrilla / Upcoming Test Alerts */}
       {(() => {
         const guerrillaTestSchedules = testSchedules.filter(ts => ts.test_type === 'guerrilla');

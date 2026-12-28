@@ -9,6 +9,7 @@ import {
   ClipboardCheck, Clock, Play, Square, CheckCircle2, Circle, BookOpen, Languages, Printer, Monitor,
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
+import { StudentRunningmate } from '@/components/runningmate/StudentRunningmate';
 
 interface SessionTask {
   id: string;
@@ -58,7 +59,6 @@ export default function StudentStudySession() {
 
   const fetchSessions = useCallback(async () => {
     if (!student) return;
-    setLoading(true);
     const { data, error } = await studentApi.getStudySessions();
     if (!error && data) {
       setSessions(data.sessions || []);
@@ -174,6 +174,7 @@ export default function StudentStudySession() {
       <h1 className="text-xl font-bold flex items-center gap-2">
         <ClipboardCheck className="w-6 h-6" /> 자습/테스트
       </h1>
+      <StudentRunningmate />
 
       {vocabAssignments.length > 0 && (
         <div className="space-y-3">

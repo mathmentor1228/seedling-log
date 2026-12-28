@@ -6209,6 +6209,39 @@ export type Database = {
         }
         Relationships: []
       }
+      runningmate_members: {
+        Row: {
+          active: boolean
+          end_date: string
+          id: string
+          start_date: string
+          student_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          active?: boolean
+          end_date: string
+          id?: string
+          start_date: string
+          student_id: string
+        }
+        Update: {
+          active?: boolean
+          end_date?: string
+          id?: string
+          start_date?: string
+          student_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "runningmate_members_student_id_fkey"
+            columns: ["student_id"]
+            isOneToOne: true
+            referencedRelation: "students"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       schedule_group_assignments: {
         Row: {
           created_at: string
@@ -8353,34 +8386,68 @@ export type Database = {
       }
       study_session_tasks: {
         Row: {
+          amount: string | null
+          carried_from: string | null
+          carry_over: boolean
           completed_at: string | null
           content: string
           created_at: string
+          created_by: string | null
           id: string
           is_completed: boolean
+          proof_required: boolean
+          reviewed_at: string | null
+          reviewed_by: string | null
           session_id: string
           sort_order: number
+          status: string
+          subject: string | null
         }
         ComputedFields: never
         Insert: {
+          amount?: string | null
+          carried_from?: string | null
+          carry_over?: boolean
           completed_at?: string | null
           content: string
           created_at?: string
+          created_by?: string | null
           id?: string
           is_completed?: boolean
+          proof_required?: boolean
+          reviewed_at?: string | null
+          reviewed_by?: string | null
           session_id: string
           sort_order?: number
+          status?: string
+          subject?: string | null
         }
         Update: {
+          amount?: string | null
+          carried_from?: string | null
+          carry_over?: boolean
           completed_at?: string | null
           content?: string
           created_at?: string
+          created_by?: string | null
           id?: string
           is_completed?: boolean
+          proof_required?: boolean
+          reviewed_at?: string | null
+          reviewed_by?: string | null
           session_id?: string
           sort_order?: number
+          status?: string
+          subject?: string | null
         }
         Relationships: [
+          {
+            foreignKeyName: "study_session_tasks_carried_from_fkey"
+            columns: ["carried_from"]
+            isOneToOne: false
+            referencedRelation: "study_session_tasks"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "study_session_tasks_session_id_fkey"
             columns: ["session_id"]
@@ -8396,9 +8463,11 @@ export type Database = {
           actual_start_at: string | null
           created_at: string
           created_by: string | null
+          duty_teacher_name: string | null
           end_time: string
           id: string
           linked_lesson_id: string | null
+          net_study_minutes: number | null
           notes: string | null
           session_date: string
           session_type: string
@@ -8408,6 +8477,8 @@ export type Database = {
           subject: string
           supervisor_id: string | null
           supervisor_name: string | null
+          teacher_confirmed_at: string | null
+          teacher_confirmed_by: string | null
           test_content: string | null
           test_result: string | null
           updated_at: string
@@ -8418,9 +8489,11 @@ export type Database = {
           actual_start_at?: string | null
           created_at?: string
           created_by?: string | null
+          duty_teacher_name?: string | null
           end_time: string
           id?: string
           linked_lesson_id?: string | null
+          net_study_minutes?: number | null
           notes?: string | null
           session_date?: string
           session_type?: string
@@ -8430,6 +8503,8 @@ export type Database = {
           subject: string
           supervisor_id?: string | null
           supervisor_name?: string | null
+          teacher_confirmed_at?: string | null
+          teacher_confirmed_by?: string | null
           test_content?: string | null
           test_result?: string | null
           updated_at?: string
@@ -8439,9 +8514,11 @@ export type Database = {
           actual_start_at?: string | null
           created_at?: string
           created_by?: string | null
+          duty_teacher_name?: string | null
           end_time?: string
           id?: string
           linked_lesson_id?: string | null
+          net_study_minutes?: number | null
           notes?: string | null
           session_date?: string
           session_type?: string
@@ -8451,6 +8528,8 @@ export type Database = {
           subject?: string
           supervisor_id?: string | null
           supervisor_name?: string | null
+          teacher_confirmed_at?: string | null
+          teacher_confirmed_by?: string | null
           test_content?: string | null
           test_result?: string | null
           updated_at?: string
@@ -8475,6 +8554,36 @@ export type Database = {
             columns: ["student_id"]
             isOneToOne: false
             referencedRelation: "students"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      study_task_photos: {
+        Row: {
+          created_at: string
+          id: string
+          storage_path: string
+          task_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          id?: string
+          storage_path: string
+          task_id: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          storage_path?: string
+          task_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "study_task_photos_task_id_fkey"
+            columns: ["task_id"]
+            isOneToOne: false
+            referencedRelation: "study_session_tasks"
             referencedColumns: ["id"]
           },
         ]
@@ -10791,6 +10900,15 @@ export type Database = {
         Args: { p_payment_id: string; p_reason: string }
         Returns: string
       }
+      add_runningmate_tasks: {
+        Args: {
+          p_from: string
+          p_student_ids: string[]
+          p_tasks: Json
+          p_to: string
+        }
+        Returns: number
+      }
       apply_due_office_task_student_sync: {
         Args: Record<PropertyKey, never>
         Returns: number
@@ -11094,6 +11212,10 @@ export type Database = {
         Args: { _category: string }
         Returns: string
       }
+      prepare_runningmate_day: {
+        Args: { p_date: string; p_student_id: string }
+        Returns: string
+      }
       purge_external_consult_2027: {
         Args: Record<PropertyKey, never>
         Returns: number
@@ -11142,6 +11264,10 @@ export type Database = {
       submit_external_consult_2027: {
         Args: { entry: Json }
         Returns: undefined
+      }
+      submit_runningmate_task: {
+        Args: { p_paths: string[]; p_student_id: string; p_task_id: string }
+        Returns: string[]
       }
       teacher_owns_student: {
         Args: { _student_id: string; _teacher_id: string }

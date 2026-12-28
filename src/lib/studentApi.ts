@@ -1,6 +1,7 @@
 // STUDENT-APP-V1: API helper for student app (uses edge function to bypass RLS)
 import { supabase } from '@/integrations/supabase/client';
 import type { ClassFeedback, GradeRow, GradeSystem, Retro, ReviewMethod } from '@/lib/examRetro';
+import type { RunningmateData } from '@/lib/runningmate';
 
 export type CounselSlot = { id: string; date: string; start: string; end: string; state: 'open' | 'full' | 'mine' };
 export type CounselState = {
@@ -284,6 +285,11 @@ export const studentApi = {
     studentApiCall<{ success: boolean }>('confirm_exam_prep', { schedule_id: scheduleId }),
 
   // Study sessions
+  getRunningmateMember: () => studentApiCall<{ member: boolean }>('runningmate_member'),
+  getRunningmateDay: () => studentApiCall<RunningmateData>('runningmate_day'),
+  startRunningmate: (sessionId: string) => studentApiCall<{ success: boolean }>('runningmate_start', { session_id: sessionId }),
+  endRunningmate: (sessionId: string, minutes: number) => studentApiCall<{ success: boolean }>('runningmate_end', { session_id: sessionId, net_study_minutes: minutes }),
+  submitRunningmate: (taskId: string, photos: { content: string; content_type: string }[]) => studentApiCall<{ success: boolean }>('runningmate_submit', { task_id: taskId, photos }),
   getStudySessions: () => studentApiCall<{ sessions: any[]; vocab_assignments: any[] }>('study_sessions'),
 
   startStudySession: (sessionId: string) =>
