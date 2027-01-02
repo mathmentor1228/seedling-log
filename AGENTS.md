@@ -35,4 +35,3 @@
 - Textbook teacher settlements are written only via the admin-only `create_textbook_settlement` RPC (re-checks paid status, Seoul paid date vs cutoff, owner scope, one settlement per distribution); items are snapshots and `textbook_distributions` is never modified. Candidate rules: `src/lib/textbookSettlement.ts`. Its unpaid view shares owner scope and Seoul created-at cutoff, counts students by student_id, and never writes or enters settlements.
 - Tuition D-day: `_shared/tuitionDday.ts` (src re-export). Claim one student-month reminder (kind dday, stage 0); generate bills only via `generate_monthly_billing`. Admin-only `tuition_dday_exclusions` is separate from staff-editable students; preview/sender share exclusions and fail closed on read errors.
 
-- Runningmate weekly-plan architecture is in `src/components/runningmate/AGENTS.md` to keep student data private.
